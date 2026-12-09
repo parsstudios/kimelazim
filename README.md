@@ -1,2 +1,5 @@
-# kimelazim
-kimelazım.com - ücretsiz eşya paylaşım platformu. Bi Pars Studios projesi.
+# kimelazım.com
+
+Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştıran sosyal platform. Bir Pars Studios projesi.
+
+Şu an statik tasarım sürümü (hazırlık aşaması).
