@@ -234,3 +234,24 @@ label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: 6px;
 .velvet .intro-note h3 { color: #fff; }
 .velvet input:focus, .velvet .btn:focus { outline-color: var(--accent); }
 .velvet-rule { height: 3px; background: linear-gradient(90deg, #6b1a26, var(--accent) 50%, #6b1a26); }
+
+/* Metin sayfaları */
+.prose { max-width: 760px; padding-top: 40px; padding-bottom: 64px; }
+.prose p.lead { font-size: 1.15rem; color: var(--muted); }
+.prose h2 { margin-top: 1.6em; }
+.prose ul { padding-left: 1.2em; }
+.prose li { margin-bottom: .5em; }
+
+/* Kadife alt bilgi */
+.site-footer.velvet { border-top: 0; background-size: auto, auto, auto, 1100px auto; color: rgba(244,233,228,.7); }
+.site-footer.velvet h4 { color: #fff; }
+.site-footer.velvet a { color: rgba(244,233,228,.7); }
+.site-footer.velvet a:hover { color: #fff; }
+.site-footer.velvet .bottom { border-top-color: rgba(255,255,255,.1); }
+.site-footer.velvet .logo .wm .k { color: #fff; }
+
+/* Mobil: menü ikinci satırda görünür */
+@media (max-width: 900px) {
+  .site-header .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 10px; row-gap: 8px; }
+  .site-header .nav { display: flex; order: 3; width: 100%; margin-left: 0; gap: 18px; overflow-x: auto; }
+}
