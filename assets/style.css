@@ -192,3 +192,10 @@ label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: 6px;
 
 /* Hazırlık aşaması bandı */
 .prelaunch { background: var(--primary-soft); color: var(--primary-dark); text-align: center; font-size: .9rem; padding: 8px 16px; border-bottom: 1px solid #d3e0d6; }
+
+/* Logo: ikon + yazılı logo (marka renkleri: bordo ve kehribar) */
+.logo { display: inline-flex; align-items: center; gap: 10px; }
+.logo img { width: 40px; height: 40px; max-width: none; flex: none; object-fit: contain; }
+.logo .wm { font-family: "Archivo Black", "Arial Black", sans-serif; font-weight: 400; font-size: 1.25rem; letter-spacing: .01em; line-height: 1; }
+.logo .wm .k { color: #3b0a0e; }
+.logo .wm .l { color: #d99400; }
