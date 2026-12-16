@@ -81,6 +81,18 @@ service cloud.firestore {
       allow delete: if signedIn() && ((resource.data.requesterUid == request.auth.uid && resource.data.status == 'bekliyor') || isAdmin());
     }
 
+    // Herkese açık profil: görünen ad + küçük yuvarlak resim (sahibi yazar, herkes okur)
+    match /profiles/{uid} {
+      allow read: if true;
+      allow create, update: if signedIn() && request.auth.uid == uid && hasProfile()
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'updatedAt'])
+        && str(request.resource.data.name, 1, 60)
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 60000
+        && (request.resource.data.photo == '' || request.resource.data.photo.matches('^data:image/jpeg;base64,.*'))
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
     // Mesajlaşma: yalnızca ilan sahibi ve seçilen kişi
     match /chats/{cid} {
       allow read: if signedIn() && (request.auth.uid in resource.data.members || isAdmin());
@@ -89,7 +101,12 @@ service cloud.firestore {
         && request.resource.data.members == [request.auth.uid, request.resource.data.requesterUid]
         && cid == request.resource.data.listingId + '_' + request.resource.data.requesterUid
         && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid == request.auth.uid;
-      allow update: if false;
+      // Üyeler yalnızca son mesaj özetini ve kendi okundu zamanını günceller
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && onlyChanges(['lastAt', 'lastText', 'lastBy', 'readAt'])
+        && request.resource.data.get('readAt', {}).diff(resource.data.get('readAt', {})).affectedKeys().hasOnly([request.auth.uid])
+        && (!('lastBy' in request.resource.data) || request.resource.data.lastBy == resource.data.get('lastBy', null) || request.resource.data.lastBy == request.auth.uid)
+        && (!('lastText' in request.resource.data) || str(request.resource.data.lastText, 0, 200));
 
       match /messages/{mid} {
         allow read: if signedIn() && (request.auth.uid in get(/databases/$(database)/documents/chats/$(cid)).data.members || isAdmin());

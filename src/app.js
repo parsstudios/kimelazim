@@ -87,6 +87,26 @@ function safeNext(def) {
   return n && /^[a-z-]+\.html(\?[\w=&%.-]*)?$/i.test(n) ? n : def;
 }
 
+// ---------- herkese açık profiller (ad + yuvarlak resim)
+const _prof = {};
+function getPublicProfile(uid) {
+  if (!_prof[uid]) _prof[uid] = getDoc(doc(db, 'profiles', uid)).then((s) => (s.exists() ? s.data() : null)).catch(() => null);
+  return _prof[uid];
+}
+const avatarHtml = (name, photo, cls = '') => photo ? `<span class="avatar ${cls}"><img src="${esc(photo)}" alt=""></span>` : `<span class="avatar ${cls}">${esc(initials(name))}</span>`;
+async function fillAvatar(el, uid, name) {
+  if (!el) return;
+  const p = await getPublicProfile(uid);
+  if (p && p.photo) el.innerHTML = `<img src="${esc(p.photo)}" alt="">`;
+  else el.textContent = initials(name);
+}
+async function savePublicProfile(photo) {
+  const data = { name: publicName(currentProfile), photo: photo || '', updatedAt: serverTimestamp() };
+  await setDoc(doc(db, 'profiles', currentUser.uid), data);
+  _prof[currentUser.uid] = Promise.resolve(data);
+}
+const ICON_MSG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+
 // ---------- oturum
 let currentUser = null, currentProfile = null;
 const ready = new Promise((resolve) => {
@@ -104,11 +124,31 @@ const ready = new Promise((resolve) => {
 async function updateHeader() {
   const a = $('#hdr-account'); if (!a) return;
   if (!currentUser) { a.textContent = 'Giriş yap'; a.href = 'giris.html'; return; }
-  a.textContent = 'Hesabım'; a.href = 'hesabim.html';
+  const name = currentProfile ? publicName(currentProfile) : (currentUser.displayName || currentUser.email || '');
+  const msg = document.createElement('a');
+  msg.className = 'hdr-link'; msg.href = 'mesajlar.html'; msg.id = 'hdr-msg';
+  msg.innerHTML = `${ICON_MSG}<span class="lbl">Mesajlar</span><b class="count" hidden></b>`;
+  a.className = 'hdr-link hdr-profile'; a.href = 'hesabim.html'; a.title = 'Profilim';
+  a.innerHTML = `<span class="avatar avatar-sm" id="hdr-av">${esc(initials(name))}</span><span class="lbl">Profil</span><b class="count" hidden></b>`;
+  a.parentNode.insertBefore(msg, a);
+  if (document.body.dataset.page === 'messages') msg.classList.add('active');
+  if (document.body.dataset.page === 'account') a.classList.add('active');
+  fillAvatar($('#hdr-av'), currentUser.uid, name);
+  const badge = (el, n) => { const b = $('.count', el); if (n) { b.textContent = n > 9 ? '9+' : n; b.hidden = false; } else b.hidden = true; };
   try {
     const s = await getDocs(query(collection(db, 'requests'), where('ownerUid', '==', currentUser.uid), where('status', '==', 'bekliyor')));
-    if (s.size) a.textContent = `Hesabım (${s.size})`;
+    badge(a, s.size);
   } catch (e) { /* sessiz */ }
+  try {
+    onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid)), (s) => {
+      badge(msg, s.docs.filter((d) => isUnread(d.data())).length);
+    }, () => {});
+  } catch (e) { /* sessiz */ }
+}
+function isUnread(c) {
+  if (!c.lastAt || !c.lastBy || c.lastBy === currentUser.uid) return false;
+  const r = c.readAt && c.readAt[currentUser.uid];
+  return !r || (r.toMillis ? r.toMillis() : 0) < c.lastAt.toMillis();
 }
 // Giriş yapmış, e-postası doğrulanmış ve profili olan kullanıcıyı ister. Değilse kutuya açıklama yazar.
 function gate(box, what) {
@@ -200,6 +240,13 @@ async function loadImage(file) {
     const img = new Image(); img.src = url; await img.decode(); return img;
   } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
+function squareAvatar(img) {
+  const side = Math.min(img.naturalWidth, img.naturalHeight), size = 200;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+  g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.82);
+}
 function toJpeg(img, max, maxBytes) {
   let size = max, q = 0.78, out = '';
   for (let i = 0; i < 8; i++) {
@@ -280,7 +327,7 @@ async function pageDetail() {
   ${params.get('yeni') && isOwner ? '<div class="form-ok" style="margin-bottom:16px">İlanın yayında. Gelen talepleri bu sayfada ve Hesabım sayfanda göreceksin.</div>' : ''}
   <div class="panel"><h1 style="font-size:1.6rem">${esc(l.title)}</h1>
   <dl class="facts"><dt>Durum</dt><dd>${esc(STATUS[l.status])}</dd><dt>Eşyanın durumu</dt><dd>${esc(l.condition)}</dd><dt>Konum</dt><dd>${esc(l.city)}, ${esc(l.district)}</dd><dt>Teslim</dt><dd>${esc((l.delivery || []).join(', '))}</dd><dt>Öncelik</dt><dd>${esc(l.priority)}</dd><dt>İlan tarihi</dt><dd>${esc(fmtDate(l.createdAt))}</dd></dl></div>
-  <div class="panel"><div class="giver"><div class="avatar">${esc(initials(l.ownerName))}</div><div><strong>${esc(l.ownerName)}</strong><div class="verified">E-postası doğrulanmış üye</div><div class="muted small">${given ? given + ' eşyayı teslim etti' : 'Kime lazım? üyesi'}</div></div></div></div>
+  <div class="panel"><div class="giver"><div class="avatar" id="giver-av">${esc(initials(l.ownerName))}</div><div><strong>${esc(l.ownerName)}</strong><div class="verified">E-postası doğrulanmış üye</div><div class="muted small">${given ? given + ' eşyayı teslim etti' : 'Kime lazım? üyesi'}</div></div></div></div>
   <div id="action"></div>
   <div class="notice">Eşya için ödeme, kapora ya da kargo dışında bir ücret isteyen olursa <button class="link-btn" type="button" id="report-open">bu ilanı bildir</button>.</div>
   <div id="report-box"></div>
@@ -297,6 +344,7 @@ async function pageDetail() {
       show(0);
     }).catch(console.error);
   }
+  fillAvatar($('#giver-av'), l.ownerUid, l.ownerName);
   if (params.get('yeni')) history.replaceState(null, '', 'ilan.html?id=' + encodeURIComponent(id));
   $('#report-open').onclick = () => reportForm(l);
   const action = $('#action');
@@ -358,7 +406,7 @@ async function ownerPanel(l, action) {
   const chosen = reqs.find((r) => r.status === 'secildi');
   const list = reqs.length ? reqs.map((r) => {
     const [label, cls] = ({ bekliyor: ['Bekliyor', 'wait'], secildi: ['Seçtiğin kişi', 'ok'], secilmedi: ['Seçilmedi', ''] })[r.status] || ['', ''];
-    return `<div class="req"><div class="req-head"><strong>${esc(r.requesterName)}</strong><span class="muted small">${esc(r.requesterCity)} · ${esc(timeAgo(r.createdAt))}</span></div><p>${esc(r.note)}</p>
+    return `<div class="req"><div class="req-head"><span class="who"><span class="avatar avatar-sm" data-uid="${esc(r.requesterUid)}" data-name="${esc(r.requesterName)}">${esc(initials(r.requesterName))}</span><strong>${esc(r.requesterName)}</strong></span><span class="muted small">${esc(r.requesterCity)} · ${esc(timeAgo(r.createdAt))}</span></div><p>${esc(r.note)}</p>
     ${l.status === 'acik' ? `<button class="btn btn-primary btn-sm" type="button" data-choose="${esc(r.id)}">Bu kişiye ver</button>` : `<span class="badge ${cls}">${label}</span>`}</div>`;
   }).join('') : '<p class="muted">Henüz talep yok. Talep geldiğinde burada ve Hesabım sayfanda görünür.</p>';
   action.innerHTML = `<div class="panel"><h3>Senin ilanın</h3>
@@ -368,6 +416,7 @@ async function ownerPanel(l, action) {
   <button class="btn btn-sm btn-danger" type="button" id="del">İlanı sil</button></div>
   <div id="chat-box"></div>
   <div class="panel"><h3>Talepler (${reqs.length})</h3>${list}</div>`;
+  $$('[data-uid]', action).forEach((el) => fillAvatar(el, el.dataset.uid, el.dataset.name));
   if (chosen && l.status !== 'acik') chat(`${l.id}_${chosen.requesterUid}`, $('#chat-box'), `${chosen.requesterName} ile yazışma`);
   $$('[data-choose]', action).forEach((b) => {
     b.onclick = async () => {
@@ -377,7 +426,7 @@ async function ownerPanel(l, action) {
         const batch = writeBatch(db);
         batch.update(doc(db, 'listings', l.id), { status: 'verildi', chosenUid: r.requesterUid });
         reqs.forEach((x) => batch.update(doc(db, 'requests', x.id), { status: x.id === r.id ? 'secildi' : 'secilmedi' }));
-        batch.set(doc(db, 'chats', `${l.id}_${r.requesterUid}`), { listingId: l.id, listingTitle: l.title, ownerUid: l.ownerUid, ownerName: l.ownerName, requesterUid: r.requesterUid, requesterName: r.requesterName, members: [l.ownerUid, r.requesterUid], createdAt: serverTimestamp() });
+        batch.set(doc(db, 'chats', `${l.id}_${r.requesterUid}`), { listingId: l.id, listingTitle: l.title, ownerUid: l.ownerUid, ownerName: l.ownerName, requesterUid: r.requesterUid, requesterName: r.requesterName, members: [l.ownerUid, r.requesterUid], createdAt: serverTimestamp(), lastAt: serverTimestamp(), lastText: 'Eşya sana verildi. Teslimi buradan konuşabilirsiniz.', lastBy: l.ownerUid, readAt: {} });
         await batch.commit(); location.reload();
       } catch (e) { toast(errText(e)); }
     };
@@ -409,10 +458,14 @@ async function deleteListing(l, reqs) {
 }
 
 function chat(chatId, box, title) {
+  if (chat._unsub) { chat._unsub(); chat._unsub = null; }
   box.innerHTML = `<div class="panel"><h3>Mesajlar</h3><p class="muted small">${esc(title)}. Adres ve telefon gibi bilgileri yalnızca burada paylaş.</p><div class="chat"><div class="chat-log" id="chat-log"><p class="muted small">Henüz mesaj yok.</p></div><form id="chat-form"><textarea maxlength="2000" placeholder="Mesajını yaz" aria-label="Mesaj" required></textarea><button class="btn btn-primary" type="submit">Gönder</button></form></div></div>`;
   const log = $('#chat-log');
-  onSnapshot(query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'), limit(500)), (s) => {
+  const markRead = () => updateDoc(doc(db, 'chats', chatId), { ['readAt.' + currentUser.uid]: serverTimestamp() }).catch(() => {});
+  markRead();
+  chat._unsub = onSnapshot(query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'), limit(500)), (s) => {
     if (!s.size) return;
+    if (s.docChanges().some((c) => c.type === 'added' && c.doc.data().uid !== currentUser.uid)) markRead();
     log.innerHTML = s.docs.map((d) => { const m = d.data(); return `<div class="msg ${m.uid === currentUser.uid ? 'me' : ''}">${esc(m.text)}<small>${esc(fmtTime(m.createdAt))}</small></div>`; }).join('');
     log.scrollTop = log.scrollHeight;
   }, (e) => { log.innerHTML = `<p class="muted small">${esc(errText(e))}</p>`; });
@@ -420,7 +473,10 @@ function chat(chatId, box, title) {
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const t = $('textarea', f); const text = t.value.trim(); if (!text) return;
     t.value = '';
-    try { await addDoc(collection(db, 'chats', chatId, 'messages'), { uid: currentUser.uid, text, createdAt: serverTimestamp() }); } catch (e) { t.value = text; toast(errText(e)); }
+    try {
+      await addDoc(collection(db, 'chats', chatId, 'messages'), { uid: currentUser.uid, text, createdAt: serverTimestamp() });
+      updateDoc(doc(db, 'chats', chatId), { lastAt: serverTimestamp(), lastText: text.slice(0, 140), lastBy: currentUser.uid, ['readAt.' + currentUser.uid]: serverTimestamp() }).catch(() => {});
+    } catch (e) { t.value = text; toast(errText(e)); }
   };
   $('textarea', f).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
 }
@@ -493,6 +549,22 @@ async function pageAccount() {
     if (dn.length > 1) { $('#p-surname', f).value = dn.pop(); $('#p-name', f).value = dn.join(' '); } else $('#p-name', f).value = dn[0] || '';
     intro.insertAdjacentHTML('beforeend', '<div class="notice" style="margin-top:12px">Son bir adım: profilini tamamla.</div>');
   }
+  // yuvarlak profil resmi
+  let photo = '', photoChanged = false;
+  const av = $('#p-avatar', f), rm = $('#p-photo-rm', f);
+  const drawAv = () => {
+    const nm = `${$('#p-name', f).value} ${$('#p-surname', f).value}`;
+    av.innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc(initials(nm.trim() || '?'));
+    rm.hidden = !photo;
+  };
+  getPublicProfile(currentUser.uid).then((pp) => { if (pp && pp.photo && !photoChanged) { photo = pp.photo; drawAv(); } });
+  drawAv();
+  $('#p-photo', f).onchange = async (ev) => {
+    const file = ev.target.files[0]; ev.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    try { photo = squareAvatar(await loadImage(file)); photoChanged = true; drawAv(); toast('Resim seçildi. Kaydetmeyi unutma.'); } catch (e) { toast('Bu resim açılamadı.'); }
+  };
+  rm.onclick = () => { photo = ''; photoChanged = true; drawAv(); };
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const err = $('#profile-error'); err.hidden = true;
     const data = { name: $('#p-name', f).value.trim(), surname: $('#p-surname', f).value.trim(), city: $('#p-city', f).value };
@@ -500,6 +572,9 @@ async function pageAccount() {
       if (first) await setDoc(doc(db, 'users', currentUser.uid), { ...data, consentAt: serverTimestamp(), createdAt: serverTimestamp() });
       else await updateDoc(doc(db, 'users', currentUser.uid), data);
       await updateProfile(currentUser, { displayName: `${data.name} ${data.surname}` });
+      currentProfile = { ...(currentProfile || {}), ...data };
+      await savePublicProfile(photo);
+      if ($('#hdr-av')) $('#hdr-av').innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc(initials(publicName(currentProfile)));
       if (first) { location.href = safeNext('hesabim.html'); return; }
       toast('Bilgilerin kaydedildi.');
     } catch (e) { showError(err, e); }
@@ -515,6 +590,7 @@ async function pageAccount() {
       const myReqs = (await getDocs(query(collection(db, 'requests'), where('requesterUid', '==', currentUser.uid)))).docs.map((d) => ({ id: d.id, ...d.data() }));
       for (const l of mine) await deleteListing(l);
       for (const r of myReqs) if (r.status === 'bekliyor') await deleteDoc(doc(db, 'requests', r.id));
+      await deleteDoc(doc(db, 'profiles', currentUser.uid)).catch(() => {});
       await deleteDoc(doc(db, 'users', currentUser.uid));
       await deleteUser(currentUser);
       location.href = 'index.html';
@@ -534,7 +610,52 @@ async function pageAccount() {
     return `<li>${l.cover ? `<img src="${esc(l.cover)}" alt="">` : '<span class="ph"></span>'}<div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(l.id)}">${esc(l.title)}</a><div class="muted small">${esc(STATUS[l.status])} · ${n} talep${w && l.status === 'acik' ? `, <strong>${w} yanıt bekliyor</strong>` : ''}</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(l.id)}">Aç</a></li>`;
   }).join('')}</ul>` : '<p class="muted">Henüz ilan vermedin.</p><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
   sec('Taleplerim', myReqs.length ? `<ul class="mini-list">${myReqs.map((r) => { const [label, cls] = REQ_STATUS[r.status] || ['', '']; return `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(r.listingId)}">${esc(r.listingTitle)}</a><div class="muted small">${esc(timeAgo(r.createdAt))}</div></div><span class="badge ${cls}">${label}</span></li>`; }).join('')}</ul>` : '<p class="muted">Henüz bir eşya istemedin.</p><a class="btn" href="ilanlar.html">İlanlara bak</a>');
-  if (chats.length) sec('Mesajlaşmalar', `<ul class="mini-list">${chats.map((c) => `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(c.listingId)}">${esc(c.listingTitle)}</a><div class="muted small">${esc(c.ownerUid === currentUser.uid ? c.requesterName : c.ownerName)} ile</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(c.listingId)}">Mesajlara git</a></li>`).join('')}</ul>`);
+  if (chats.length) sec('Mesajlar', `<ul class="mini-list">${chats.map((c) => `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(c.listingId)}">${esc(c.listingTitle)}</a><div class="muted small">${esc(c.ownerUid === currentUser.uid ? c.requesterName : c.ownerName)} ile</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(c.listingId)}">Mesajlara git</a></li>`).join('')}</ul>`);
+}
+
+// ---------- mesajlar
+async function pageMessages() {
+  const box = $('#inbox');
+  if (!currentUser) return goLogin();
+  let chats = [];
+  const render = async () => {
+    chats.sort((a, b) => (b.lastAt?.seconds || 0) - (a.lastAt?.seconds || 0));
+    if (!chats.length) {
+      box.innerHTML = '<div class="empty"><p>Henüz bir yazışman yok. Bir eşyayı birine verdiğinde ya da sana bir eşya verildiğinde yazışma burada açılır.</p><a class="btn" href="ilanlar.html">İlanlara bak</a></div>';
+      return;
+    }
+    const sel = params.get('c') && chats.find((c) => c.id === params.get('c')) ? params.get('c') : (window.innerWidth > 900 ? chats[0].id : null);
+    box.classList.toggle('has-sel', !!sel);
+    box.innerHTML = `<ul class="threads">${chats.map((c) => {
+      const other = c.ownerUid === currentUser.uid ? { uid: c.requesterUid, name: c.requesterName } : { uid: c.ownerUid, name: c.ownerName };
+      const role = c.ownerUid === currentUser.uid ? 'Verdiğin eşya' : 'Sana verilen eşya';
+      return `<li><a class="thread${c.id === sel ? ' on' : ''}${isUnread(c) ? ' unread' : ''}" href="mesajlar.html?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}">
+        <span class="avatar" data-uid="${esc(other.uid)}" data-name="${esc(other.name)}">${esc(initials(other.name))}</span>
+        <span class="t-body"><span class="t-top"><strong>${esc(other.name)}</strong><small>${esc(timeAgo(c.lastAt))}</small></span>
+        <span class="t-item">${esc(role)}: ${esc(c.listingTitle)}</span>
+        <span class="t-last">${esc(c.lastText || '')}</span></span></a></li>`;
+    }).join('')}</ul><div class="thread-view" id="thread-view"></div>`;
+    $$('.threads [data-uid]', box).forEach((el) => fillAvatar(el, el.dataset.uid, el.dataset.name));
+    $$('.thread', box).forEach((a) => {
+      a.onclick = (ev) => { ev.preventDefault(); history.replaceState(null, '', a.getAttribute('href')); params.set('c', a.dataset.id); render(); };
+    });
+    if (sel) {
+      const c = chats.find((x) => x.id === sel);
+      const other = c.ownerUid === currentUser.uid ? c.requesterName : c.ownerName;
+      const tv = $('#thread-view');
+      tv.innerHTML = `<div class="tv-head"><a class="btn btn-sm back" href="mesajlar.html">← Tüm mesajlar</a><span class="tv-who"><strong>${esc(other)}</strong><a class="small" href="ilan.html?id=${encodeURIComponent(c.listingId)}">${esc(c.listingTitle)}</a></span></div><div id="tv-chat"></div>`;
+      $('.back', tv).onclick = (ev) => { ev.preventDefault(); history.replaceState(null, '', 'mesajlar.html'); params.delete('c'); box.classList.remove('has-sel'); render(); };
+      chat(sel, $('#tv-chat'), `${other} ile yazışma`);
+    }
+  };
+  onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid)), (s) => {
+    const before = chats.map((c) => c.id).sort().join();
+    chats = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const changed = !box.dataset.ready || before !== chats.map((c) => c.id).sort().join();
+    box.dataset.ready = '1';
+    if (changed) render();
+    else $$('.thread', box).forEach((a) => { const c = chats.find((x) => x.id === a.dataset.id); if (c) { a.classList.toggle('unread', isUnread(c) && !a.classList.contains('on')); $('.t-last', a).textContent = c.lastText || ''; } });
+  }, (e) => { box.innerHTML = `<div class="empty"><p>${esc(errText(e))}</p></div>`; });
 }
 
 // ---------- iletişim
@@ -552,5 +673,5 @@ function pageContact() {
   };
 }
 
-const PAGES = { home: pageHome, list: pageList, detail: pageDetail, give: pageGive, auth: pageAuth, account: pageAccount, contact: pageContact };
+const PAGES = { messages: pageMessages, home: pageHome, list: pageList, detail: pageDetail, give: pageGive, auth: pageAuth, account: pageAccount, contact: pageContact };
 ready.then(() => { const fn = PAGES[document.body.dataset.page]; if (fn) fn(); });
