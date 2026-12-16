@@ -317,3 +317,89 @@ label.upload span { display: block; }
   .logo img { width: 36px; height: 36px; }
   .header-actions .btn { padding: 6px 8px; font-size: .82rem; }
 }
+
+/* ---------- profil resmi (yuvarlak) */
+.avatar { border-radius: 50%; overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar-sm { width: 32px; height: 32px; font-size: .74rem; }
+.avatar-lg { width: 88px; height: 88px; font-size: 1.5rem; }
+.avatar-field { display: flex; gap: 20px; align-items: center; }
+.avatar-field .label { display: block; margin-bottom: 8px; }
+.avatar-field .hint { margin-top: 8px; }
+.req .who { display: inline-flex; gap: 9px; align-items: center; }
+
+/* ---------- üst bar: mesajlar + profil */
+.hdr-link { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; color: var(--ink-text); text-decoration: none; font-weight: 600; font-size: .97rem; border: 1.5px solid transparent; white-space: nowrap; }
+.hdr-link:hover { background: rgba(255,255,255,.08); color: #fff; }
+.hdr-link.active { border-color: rgba(255,255,255,.3); color: #fff; }
+.hdr-link svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.hdr-profile { padding-left: 6px; }
+.hdr-profile .avatar { border: 2px solid var(--accent); background: var(--ink-2); }
+.hdr-link .count { position: absolute; top: 2px; left: 26px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--ink); font-family: var(--mono); font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center; }
+.hdr-profile .count { left: 28px; }
+
+/* ---------- mesajlar sayfası */
+.inbox { display: grid; grid-template-columns: 360px 1fr; gap: 0; margin-bottom: 56px; min-height: 520px; border: 1.5px solid var(--line); background: var(--surface); }
+.inbox > .empty, .inbox > p { grid-column: 1 / -1; padding: 28px; }
+.threads { list-style: none; margin: 0; padding: 0; border-right: 1.5px solid var(--line); overflow-y: auto; max-height: 680px; }
+.thread { display: flex; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--text); border-left: 4px solid transparent; }
+.thread:hover { background: var(--bg); }
+.thread.on { background: var(--bg); border-left-color: var(--accent); }
+.t-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.t-top small { color: var(--muted); font-family: var(--mono); font-size: .7rem; white-space: nowrap; }
+.t-item { font-size: .86rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-last { font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.thread.unread .t-last { color: var(--text); font-weight: 700; }
+.thread.unread .t-top strong::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-dark, #c88a00); margin-left: 8px; vertical-align: middle; }
+.thread-view { padding: 18px 22px; min-width: 0; }
+.tv-head { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); font-weight: 700; }
+.tv-head .back { display: none; }
+.thread-view .chat-log { max-height: 460px; min-height: 280px; }
+@media (max-width: 900px) {
+  .inbox { grid-template-columns: 1fr; min-height: 0; }
+  .threads { border-right: 0; max-height: none; }
+  .inbox.has-sel .threads { display: none; }
+  .inbox:not(.has-sel) .thread-view { display: none; }
+  .tv-head { flex-wrap: wrap; }
+  .tv-head .back { display: inline-block; }
+  .thread-view { padding: 14px; }
+  .thread-view .chat-log { max-height: 55vh; }
+}
+@media (max-width: 640px) {
+  .hdr-link .lbl { display: none; }
+  .hdr-link { padding: 0 6px; height: 38px; }
+  .avatar-lg { width: 72px; height: 72px; }
+}
+.thread-view .panel { border: 0; padding: 0; background: none; margin: 0; }
+.thread-view .panel > h3 { display: none; }
+.tv-who { display: flex; flex-direction: column; gap: 2px; }
+.tv-who a { font-weight: 600; }
+
+/* ---------- erişilebilirlik: içeriğe geç */
+.skip { position: absolute; left: 8px; top: -60px; z-index: 100; background: var(--accent); color: var(--ink); padding: 10px 16px; font-weight: 700; text-decoration: none; }
+.skip:focus { top: 8px; }
+
+/* ---------- iletişim */
+.contact { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; align-items: start; }
+.contact-info { background: var(--ink); color: var(--ink-text); padding: 26px; border-top: 4px solid var(--accent); }
+.contact-info .ci + .ci { border-top: 1px solid rgba(255,255,255,.14); margin-top: 16px; padding-top: 16px; }
+.contact-info .kicker { color: var(--accent); margin-bottom: 6px; }
+.contact-info p { margin: 0; color: var(--ink-muted); font-size: .95rem; }
+.contact-info a { color: #fff; }
+.contact-info .ci-big { display: block; font-size: 1.45rem; font-weight: 800; text-decoration: none; margin-bottom: 2px; }
+.contact-info .muted { color: var(--ink-muted); }
+.prose .contact { max-width: none; }
+.foot-phone { margin: 14px 0 0; font-family: var(--mono); }
+.foot-phone a { color: var(--accent) !important; }
+
+/* ---------- SSS */
+.faq { border: 1.5px solid var(--line); background: var(--surface); margin-bottom: 8px; }
+.faq summary { cursor: pointer; padding: 15px 50px 15px 18px; font-weight: 700; list-style: none; position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-family: var(--mono); font-size: 1.3rem; color: var(--accent-dark); }
+.faq[open] summary::after { content: "–"; }
+.faq[open] summary { border-bottom: 1px solid var(--line); }
+.faq p { margin: 0; padding: 14px 18px 16px; }
+@media (max-width: 1000px) { .contact { grid-template-columns: 1fr; } }
+.prose:has(.contact) { max-width: 1160px; }
