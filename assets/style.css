@@ -255,3 +255,10 @@ label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: 6px;
   .site-header .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 10px; row-gap: 8px; }
   .site-header .nav { display: flex; order: 3; width: 100%; margin-left: 0; gap: 18px; overflow-x: auto; }
 }
+
+/* Google ile devam et */
+.btn-google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; border-color: var(--border-strong); font-weight: 600; }
+.btn-google:hover { background: #f7f5f1; }
+.btn-google .g-logo { flex: none; }
+.or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--muted); font-size: .88rem; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
