@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hesabım · Kime lazım?</title>
+<meta name="description" content="Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=3">
+<link rel="icon" href="assets/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/favicon-32.png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#333b2c">
+<meta property="og:title" content="Kime lazım?"><meta property="og:description" content="Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır."><meta property="og:image" content="https://xn--kimelazm-zkb.com/assets/paylasim.jpg"><meta name="twitter:card" content="summary_large_image">
+<script type="module" src="assets/app.js?v=3"></script>
+</head><body data-page="account">
+<header class="site-header"><div class="wrap">
+<a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a>
+<nav class="nav"><a href="ilanlar.html">İlanlar</a><a href="index.html#nasil">Nasıl çalışır</a><a href="kurallar.html">Kurallar</a></nav>
+<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a></div>
+</div></header>
+
+<div class="wrap page-title"><h1>Hesabım</h1></div>
+<div class="wrap account" id="account"><p class="muted">Yükleniyor…</p></div>
+<template id="profile-tpl">
+<form class="form-card" id="profile-form">
+<h2 class="card-title">Profil bilgilerin</h2>
+<p class="muted small" data-first>İlan verebilmek ve eşya isteyebilmek için profilini tamamla.</p>
+<div class="row2"><div class="field"><label for="p-name">Ad</label><input id="p-name" type="text" maxlength="40" required></div><div class="field"><label for="p-surname">Soyad</label><input id="p-surname" type="text" maxlength="40" required></div></div>
+<div class="field"><label for="p-city">Şehir</label><select id="p-city" required><option value="">Şehir seç</option><option>Adana</option><option>Adıyaman</option><option>Afyonkarahisar</option><option>Ağrı</option><option>Aksaray</option><option>Amasya</option><option>Ankara</option><option>Antalya</option><option>Ardahan</option><option>Artvin</option><option>Aydın</option><option>Balıkesir</option><option>Bartın</option><option>Batman</option><option>Bayburt</option><option>Bilecik</option><option>Bingöl</option><option>Bitlis</option><option>Bolu</option><option>Burdur</option><option>Bursa</option><option>Çanakkale</option><option>Çankırı</option><option>Çorum</option><option>Denizli</option><option>Diyarbakır</option><option>Düzce</option><option>Edirne</option><option>Elazığ</option><option>Erzincan</option><option>Erzurum</option><option>Eskişehir</option><option>Gaziantep</option><option>Giresun</option><option>Gümüşhane</option><option>Hakkari</option><option>Hatay</option><option>Iğdır</option><option>Isparta</option><option>İstanbul</option><option>İzmir</option><option>Kahramanmaraş</option><option>Karabük</option><option>Karaman</option><option>Kars</option><option>Kastamonu</option><option>Kayseri</option><option>Kilis</option><option>Kırıkkale</option><option>Kırklareli</option><option>Kırşehir</option><option>Kocaeli</option><option>Konya</option><option>Kütahya</option><option>Malatya</option><option>Manisa</option><option>Mardin</option><option>Mersin</option><option>Muğla</option><option>Muş</option><option>Nevşehir</option><option>Niğde</option><option>Ordu</option><option>Osmaniye</option><option>Rize</option><option>Sakarya</option><option>Samsun</option><option>Şanlıurfa</option><option>Siirt</option><option>Sinop</option><option>Şırnak</option><option>Sivas</option><option>Tekirdağ</option><option>Tokat</option><option>Trabzon</option><option>Tunceli</option><option>Uşak</option><option>Van</option><option>Yalova</option><option>Yozgat</option><option>Zonguldak</option></select></div>
+<label class="check field small" data-first><input type="checkbox" id="p-consent" required> <span><a href="kosullar.html" target="_blank">Kullanım koşullarını</a> ve <a href="kvkk.html" target="_blank">KVKK aydınlatma metnini</a> okudum, kabul ediyorum.</span></label>
+<p class="form-error" id="profile-error" hidden></p>
+<button class="btn btn-primary" type="submit">Kaydet</button>
+</form></template>
+<footer class="site-footer"><div class="wrap">
+<div class="cols">
+<div class="about"><a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a><p style="margin-top:12px;max-width:26em">Kullanmadığın eşyayı, ona ihtiyacı olan birine ücretsiz ulaştır. Satış yok, takas yok, sadece iyilik.</p></div>
+<div><h4>Platform</h4><ul><li><a href="ilanlar.html">İlanlar</a></li><li><a href="ilan-ver.html">Eşya ver</a></li><li><a href="index.html#nasil">Nasıl çalışır</a></li><li><a href="hesabim.html">Hesabım</a></li></ul></div>
+<div><h4>Güven</h4><ul><li><a href="kurallar.html">Kurallar</a></li><li><a href="kurallar.html#dogrulama">Üyelik ve doğrulama</a></li><li><a href="iletisim.html?konu=sikayet">Şikâyet bildir</a></li></ul></div>
+<div><h4>Kurumsal</h4><ul><li><a href="hakkimizda.html">Hakkımızda</a></li><li><a href="kosullar.html">Kullanım koşulları</a></li><li><a href="kvkk.html">KVKK aydınlatma metni</a></li><li><a href="iletisim.html">İletişim</a></li></ul></div>
+</div>
+<div class="bottom"><span>© 2026 kimelazım.com</span><span>Bir Pars Studios projesidir.</span></div>
+</div></footer>
+<div id="toast" class="toast" role="status" hidden></div>
+</body></html>
