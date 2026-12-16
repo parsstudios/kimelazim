@@ -141,7 +141,7 @@ async function updateHeader() {
   } catch (e) { /* sessiz */ }
   try {
     onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid)), (s) => {
-      badge(msg, s.docs.filter((d) => isUnread(d.data())).length);
+      badge(msg, s.docs.filter((d) => isUnread(d.data({ serverTimestamps: 'estimate' }))).length);
     }, () => {});
   } catch (e) { /* sessiz */ }
 }
@@ -463,12 +463,14 @@ function chat(chatId, box, title) {
   const log = $('#chat-log');
   const markRead = () => updateDoc(doc(db, 'chats', chatId), { ['readAt.' + currentUser.uid]: serverTimestamp() }).catch(() => {});
   markRead();
-  chat._unsub = onSnapshot(query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'), limit(500)), (s) => {
+  // Sohbet açıkken gelen her yeni mesaj okunmuş sayılır (özet güncellemesi mesajdan sonra gelse bile)
+  const unDoc = onSnapshot(doc(db, 'chats', chatId), (d) => { if (d.exists() && !d.metadata.hasPendingWrites && isUnread(d.data({ serverTimestamps: 'estimate' }))) markRead(); }, () => {});
+  const unMsgs = onSnapshot(query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'), limit(500)), (s) => {
     if (!s.size) return;
-    if (s.docChanges().some((c) => c.type === 'added' && c.doc.data().uid !== currentUser.uid)) markRead();
     log.innerHTML = s.docs.map((d) => { const m = d.data(); return `<div class="msg ${m.uid === currentUser.uid ? 'me' : ''}">${esc(m.text)}<small>${esc(fmtTime(m.createdAt))}</small></div>`; }).join('');
     log.scrollTop = log.scrollHeight;
   }, (e) => { log.innerHTML = `<p class="muted small">${esc(errText(e))}</p>`; });
+  chat._unsub = () => { unDoc(); unMsgs(); };
   const f = $('#chat-form');
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const t = $('textarea', f); const text = t.value.trim(); if (!text) return;
@@ -650,7 +652,7 @@ async function pageMessages() {
   };
   onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid)), (s) => {
     const before = chats.map((c) => c.id).sort().join();
-    chats = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+    chats = s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
     const changed = !box.dataset.ready || before !== chats.map((c) => c.id).sort().join();
     box.dataset.ready = '1';
     if (changed) render();
@@ -675,3 +677,28 @@ function pageContact() {
 
 const PAGES = { messages: pageMessages, home: pageHome, list: pageList, detail: pageDetail, give: pageGive, auth: pageAuth, account: pageAccount, contact: pageContact };
 ready.then(() => { const fn = PAGES[document.body.dataset.page]; if (fn) fn(); });
+
+// ---------- hareket: görünür olunca beliriş, sayfa geçişinde ilerleme çizgisi, kayan üst bar
+(function motion() {
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hdr = document.querySelector('.site-header');
+  const onScroll = () => hdr && hdr.classList.toggle('scrolled', window.scrollY > 8);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  // aynı sitedeki bağlantıya tıklanınca üstte ince ilerleme çizgisi
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target === '_blank') return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || (u.pathname === location.pathname && u.search === location.search)) return;
+    document.body.classList.add('leaving');
+  });
+  addEventListener('pageshow', () => document.body.classList.remove('leaving'));
+  if (reduce || !('IntersectionObserver' in window)) return;
+  document.documentElement.classList.add('js-reveal');
+  const io = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }), { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
+  let stagger = 0, t = null;
+  const watch = (el) => { if (el.dataset.rv) return; el.dataset.rv = '1'; el.style.transitionDelay = (Math.min(stagger++, 8) * 45) + 'ms'; clearTimeout(t); t = setTimeout(() => { stagger = 0; }, 120); io.observe(el); };
+  const scan = (root) => { root.querySelectorAll && root.querySelectorAll('[data-reveal], .grid > .card').forEach(watch); };
+  scan(document);
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches('[data-reveal], .grid > .card')) watch(n); scan(n); } }))).observe(document.body, { childList: true, subtree: true });
+})();
