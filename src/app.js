@@ -508,6 +508,18 @@ async function pageAccount() {
   const side = document.createElement('div'); side.className = 'panel'; side.innerHTML = `<h3>Hesap</h3><p class="muted small">${esc(currentUser.email)}${currentUser.emailVerified ? ' · doğrulanmış' : ' · doğrulanmamış'}</p><button class="btn" type="button" id="logout">Çıkış yap</button> <button class="btn btn-danger" type="button" id="del-acc">Hesabımı sil</button>`;
   box.appendChild(side);
   $('#logout').onclick = async () => { await signOut(auth); location.href = 'index.html'; };
+  $('#del-acc').onclick = async () => {
+    if (!confirm('Hesabın, ilanların ve taleplerin kalıcı olarak silinecek. Emin misin?')) return;
+    try {
+      const mine = (await getDocs(query(collection(db, 'listings'), where('ownerUid', '==', currentUser.uid)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const myReqs = (await getDocs(query(collection(db, 'requests'), where('requesterUid', '==', currentUser.uid)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+      for (const l of mine) await deleteListing(l);
+      for (const r of myReqs) if (r.status === 'bekliyor') await deleteDoc(doc(db, 'requests', r.id));
+      await deleteDoc(doc(db, 'users', currentUser.uid));
+      await deleteUser(currentUser);
+      location.href = 'index.html';
+    } catch (e) { toast(errText(e)); }
+  };
   const sec = (title, inner) => { const d = document.createElement('div'); d.className = 'panel wide'; d.innerHTML = `<h3>${title}</h3>${inner}`; box.appendChild(d); return d; };
   const [mine, myReqs, incoming, chats] = await Promise.all([
     getDocs(query(collection(db, 'listings'), where('ownerUid', '==', currentUser.uid))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => []),
@@ -523,23 +535,13 @@ async function pageAccount() {
   }).join('')}</ul>` : '<p class="muted">Henüz ilan vermedin.</p><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
   sec('Taleplerim', myReqs.length ? `<ul class="mini-list">${myReqs.map((r) => { const [label, cls] = REQ_STATUS[r.status] || ['', '']; return `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(r.listingId)}">${esc(r.listingTitle)}</a><div class="muted small">${esc(timeAgo(r.createdAt))}</div></div><span class="badge ${cls}">${label}</span></li>`; }).join('')}</ul>` : '<p class="muted">Henüz bir eşya istemedin.</p><a class="btn" href="ilanlar.html">İlanlara bak</a>');
   if (chats.length) sec('Mesajlaşmalar', `<ul class="mini-list">${chats.map((c) => `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(c.listingId)}">${esc(c.listingTitle)}</a><div class="muted small">${esc(c.ownerUid === currentUser.uid ? c.requesterName : c.ownerName)} ile</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(c.listingId)}">Mesajlara git</a></li>`).join('')}</ul>`);
-  $('#del-acc').onclick = async () => {
-    if (!confirm('Hesabın, ilanların ve taleplerin kalıcı olarak silinecek. Emin misin?')) return;
-    try {
-      for (const l of mine) await deleteListing(l);
-      for (const r of myReqs) if (r.status === 'bekliyor') await deleteDoc(doc(db, 'requests', r.id));
-      await deleteDoc(doc(db, 'users', currentUser.uid));
-      await deleteUser(currentUser);
-      location.href = 'index.html';
-    } catch (e) { toast(errText(e)); }
-  };
 }
 
 // ---------- iletişim
 function pageContact() {
   const f = $('#contact-form'); if (!f) return;
   const k = params.get('konu'); if (k) $('#c-topic').value = k;
-  if (currentUser) { $('#c-email').value = currentUser.email || ''; $('#c-name').value = currentUser.displayName || ''; }
+  if (currentUser) { $('#c-email').value = currentUser.email || ''; $('#c-name').value = currentProfile ? `${currentProfile.name} ${currentProfile.surname}` : (currentUser.displayName || ''); }
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const err = $('#contact-error'); err.hidden = true;
     const btn = $('button[type=submit]', f); btn.disabled = true;
