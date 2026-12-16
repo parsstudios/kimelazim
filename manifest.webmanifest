@@ -1,0 +1,14 @@
+{
+  "name": "Kime lazım?",
+  "short_name": "Kime lazım?",
+  "description": "Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır.",
+  "lang": "tr",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#ebe9e0",
+  "theme_color": "#333b2c",
+  "icons": [
+    { "src": "assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/logo-ikon.png", "sizes": "256x256", "type": "image/png" }
+  ]
+}

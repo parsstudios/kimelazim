@@ -1,0 +1,7 @@
+{
+  "name": "kimelazim-app",
+  "private": true,
+  "scripts": { "build": "esbuild app.js --bundle --format=esm --minify --target=es2019 --define:__EMU__=false --outfile=../assets/app.js" },
+  "dependencies": { "firebase": "^13.5.1" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

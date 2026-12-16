@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /hesabim.html
+Sitemap: https://xn--kimelazm-zkb.com/sitemap.xml

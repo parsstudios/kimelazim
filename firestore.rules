@@ -1,0 +1,118 @@
+rules_version = '2';
+// kimelazım.com güvenlik kuralları
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function hasProfile() { return exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Profiller: yalnızca sahibi okur ve yazar
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'surname', 'city', 'consentAt', 'createdAt'])
+        && str(request.resource.data.name, 1, 40) && str(request.resource.data.surname, 1, 40)
+        && str(request.resource.data.city, 1, 40);
+      allow update: if signedIn() && request.auth.uid == uid && onlyChanges(['name', 'surname', 'city'])
+        && str(request.resource.data.name, 1, 40) && str(request.resource.data.surname, 1, 40)
+        && str(request.resource.data.city, 1, 40);
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // Yöneticiler: yalnızca Firebase konsolundan eklenir
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // İlanlar: herkes okur, doğrulanmış ve profili olan üyeler açar
+    match /listings/{id} {
+      allow read: if true;
+      allow create: if verified() && hasProfile()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'acik'
+        && request.resource.data.chosenUid == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['title', 'category', 'condition', 'desc', 'city', 'district', 'delivery', 'priority', 'ownerUid', 'ownerName', 'cover', 'photoCount', 'status', 'chosenUid', 'createdAt'])
+        && str(request.resource.data.title, 3, 80) && str(request.resource.data.desc, 10, 2000)
+        && str(request.resource.data.category, 1, 40) && str(request.resource.data.condition, 1, 40)
+        && str(request.resource.data.city, 1, 40) && str(request.resource.data.district, 1, 40)
+        && str(request.resource.data.priority, 1, 40) && str(request.resource.data.ownerName, 1, 60)
+        && request.resource.data.delivery is list && request.resource.data.delivery.size() <= 2
+        && request.resource.data.cover is string && request.resource.data.cover.size() <= 120000
+        && request.resource.data.photoCount is int && request.resource.data.photoCount >= 0 && request.resource.data.photoCount <= 4;
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && onlyChanges(['status', 'chosenUid'])
+        && request.resource.data.status in ['acik', 'verildi', 'teslim'];
+      allow delete: if (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
+
+      match /photos/{n} {
+        allow read: if true;
+        allow create: if verified()
+          && get(/databases/$(database)/documents/listings/$(id)).data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == request.auth.uid
+          && n in ['0', '1', '2', '3']
+          && request.resource.data.data is string && request.resource.data.data.size() <= 950000;
+        allow delete: if (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
+      }
+    }
+
+    // Talepler: kimliği "ilanId_istekliUid"
+    match /requests/{rid} {
+      allow read: if signedIn() && (resource.data.requesterUid == request.auth.uid || resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if verified() && hasProfile()
+        && rid == request.resource.data.listingId + '_' + request.auth.uid
+        && request.resource.data.requesterUid == request.auth.uid
+        && request.resource.data.status == 'bekliyor'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['listingId', 'listingTitle', 'ownerUid', 'requesterUid', 'requesterName', 'requesterCity', 'note', 'status', 'createdAt'])
+        && str(request.resource.data.note, 20, 1000)
+        && str(request.resource.data.requesterName, 1, 60)
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.status == 'acik'
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid == request.resource.data.ownerUid
+        && request.resource.data.ownerUid != request.auth.uid;
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && onlyChanges(['status'])
+        && request.resource.data.status in ['bekliyor', 'secildi', 'secilmedi'];
+      allow delete: if signedIn() && ((resource.data.requesterUid == request.auth.uid && resource.data.status == 'bekliyor') || isAdmin());
+    }
+
+    // Mesajlaşma: yalnızca ilan sahibi ve seçilen kişi
+    match /chats/{cid} {
+      allow read: if signedIn() && (request.auth.uid in resource.data.members || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.members == [request.auth.uid, request.resource.data.requesterUid]
+        && cid == request.resource.data.listingId + '_' + request.resource.data.requesterUid
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid == request.auth.uid;
+      allow update: if false;
+
+      match /messages/{mid} {
+        allow read: if signedIn() && (request.auth.uid in get(/databases/$(database)/documents/chats/$(cid)).data.members || isAdmin());
+        allow create: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(cid)).data.members
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
+          && str(request.resource.data.text, 1, 2000);
+      }
+    }
+
+    // Şikâyetler ve iletişim: yalnızca yazılır, konsoldan okunur
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.reporterUid == request.auth.uid
+        && str(request.resource.data.reason, 1, 80) && request.resource.data.note is string && request.resource.data.note.size() <= 1000;
+      allow read: if isAdmin();
+    }
+    match /contact/{id} {
+      allow create: if str(request.resource.data.name, 1, 80) && str(request.resource.data.email, 3, 120)
+        && str(request.resource.data.message, 1, 3000) && str(request.resource.data.topic, 1, 20)
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+    }
+  }
+}

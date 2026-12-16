@@ -1,38 +1,43 @@
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>İlanlar · kimelazım</title>
+<title>İlanlar · Kime lazım?</title>
+<meta name="description" content="Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Source+Sans+3:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=3">
 <link rel="icon" href="assets/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/favicon-32.png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#333b2c">
 <meta property="og:title" content="Kime lazım?"><meta property="og:description" content="Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır."><meta property="og:image" content="https://xn--kimelazm-zkb.com/assets/paylasim.jpg"><meta name="twitter:card" content="summary_large_image">
-</head><body>
-<div class="prelaunch">kimelazım hazırlık aşamasında. Şu an gördüğün ilanlar örnektir, üyelik yakında açılacak.</div>
-<header class="site-header velvet"><div class="wrap">
-<a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="40" height="40"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a>
+<script type="module" src="assets/app.js?v=3"></script>
+</head><body data-page="list">
+<header class="site-header"><div class="wrap">
+<a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a>
 <nav class="nav"><a href="ilanlar.html" class=active>İlanlar</a><a href="index.html#nasil">Nasıl çalışır</a><a href="kurallar.html">Kurallar</a></nav>
-<div class="header-actions"><a class="btn" href="giris.html">Giriş yap</a><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a></div>
+<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a></div>
 </div></header>
 
-<div class="wrap page-title"><h1>İlanlar</h1><p class="muted">1.901 ilan içinden sana uygun olanı bul.</p></div>
+<div class="wrap page-title"><h1>İlanlar</h1><p class="muted">Hepsi ücretsiz. Beğendiğin ilana tıkla, neden ihtiyacın olduğunu yazarak iste.</p></div>
 <div class="wrap layout">
-<aside class="filters">
-<div class="group"><h3>Ara</h3><input type="search" placeholder="Eşya adı"></div>
-<div class="group"><h3>Kategori</h3><label class="check"><input type="checkbox"> Elektronik</label><label class="check"><input type="checkbox"> Ev eşyası</label><label class="check"><input type="checkbox"> Kitap ve kırtasiye</label><label class="check"><input type="checkbox"> Giyim</label><label class="check"><input type="checkbox"> Bebek ve çocuk</label><label class="check"><input type="checkbox"> Diğer</label></div>
-<div class="group"><h3>Şehir</h3><select><option>Tüm Türkiye</option><option>Ankara</option><option>İstanbul</option><option>İzmir</option></select></div>
-<div class="group"><h3>Teslim şekli</h3><label class="check"><input type="checkbox"> Elden</label><label class="check"><input type="checkbox"> Kargo ile</label></div>
-<div class="group"><h3>Öncelik</h3><label class="check"><input type="checkbox"> Öğrenciye öncelik</label><label class="check"><input type="checkbox"> Aileye öncelik</label></div>
-</aside>
-<div><div class="list-bar"><span class="muted small">Gösterilen: 9 ilan</span><select aria-label="Sırala"><option>En yeni</option><option>Bana en yakın</option></select></div>
-<div class="grid"><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg></div><div class="card-body"><h3>32 inç televizyon</h3><div class="meta">Ankara, Çankaya · 2 gün önce</div><span class="tag">Öğrenciye öncelik</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg></div><div class="card-body"><h3>Çalışma masası ve sandalye</h3><div class="meta">İzmir, Bornova · 3 gün önce</div><span class="tag">Kargo yok, elden</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg></div><div class="card-body"><h3>YKS hazırlık kitap seti</h3><div class="meta">İstanbul, Kadıköy · bugün</div><span class="tag">Öğrenciye öncelik</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="11" rx="1"/><path d="M2 19h20"/></svg></div><div class="card-body"><h3>Dizüstü bilgisayar</h3><div class="meta">Eskişehir, Odunpazarı · 1 hafta önce</div><span class="tag">Kargo ile</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><path d="M8 3l-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg></div><div class="card-body"><h3>Kışlık mont, 10 yaş</h3><div class="meta">Erzurum, Yakutiye · bugün</div><span class="tag">Kargo ile</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg></div><div class="card-body"><h3>Bebek arabası</h3><div class="meta">Bursa, Nilüfer · 4 gün önce</div><span class="tag">Elden</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg></div><div class="card-body"><h3>Buzdolabı, çalışır</h3><div class="meta">Konya, Selçuklu · 5 gün önce</div><span class="tag">Elden</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg></div><div class="card-body"><h3>Ders defterleri, 20 adet</h3><div class="meta">Van, İpekyolu · dün</div><span class="tag">Kargo ile</span></div></a><a class="card" href="ilan.html"><div class="thumb"><svg viewBox="0 0 24 24"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg></div><div class="card-body"><h3>Yemek masası, 4 kişilik</h3><div class="meta">Antalya, Muratpaşa · 6 gün önce</div><span class="tag">Elden</span></div></a></div>
-<div class="pager"><a class="current" href="#">1</a><a href="#">2</a><a href="#">3</a><a href="#">Sonraki</a></div></div>
+<form class="filters" id="filters" onsubmit="return false">
+<div class="group"><h3>Ara</h3><input type="search" name="q" placeholder="Eşya adı" aria-label="Eşya adı"></div>
+<div class="group"><h3>Kategori</h3><label class="check"><input type="checkbox" name="kategori" value="Elektronik"> Elektronik</label><label class="check"><input type="checkbox" name="kategori" value="Ev eşyası"> Ev eşyası</label><label class="check"><input type="checkbox" name="kategori" value="Kitap ve kırtasiye"> Kitap ve kırtasiye</label><label class="check"><input type="checkbox" name="kategori" value="Giyim"> Giyim</label><label class="check"><input type="checkbox" name="kategori" value="Bebek ve çocuk"> Bebek ve çocuk</label><label class="check"><input type="checkbox" name="kategori" value="Diğer"> Diğer</label></div>
+<div class="group"><h3>Şehir</h3><select name="sehir" aria-label="Şehir"><option value="">Tüm Türkiye</option><option>Adana</option><option>Adıyaman</option><option>Afyonkarahisar</option><option>Ağrı</option><option>Aksaray</option><option>Amasya</option><option>Ankara</option><option>Antalya</option><option>Ardahan</option><option>Artvin</option><option>Aydın</option><option>Balıkesir</option><option>Bartın</option><option>Batman</option><option>Bayburt</option><option>Bilecik</option><option>Bingöl</option><option>Bitlis</option><option>Bolu</option><option>Burdur</option><option>Bursa</option><option>Çanakkale</option><option>Çankırı</option><option>Çorum</option><option>Denizli</option><option>Diyarbakır</option><option>Düzce</option><option>Edirne</option><option>Elazığ</option><option>Erzincan</option><option>Erzurum</option><option>Eskişehir</option><option>Gaziantep</option><option>Giresun</option><option>Gümüşhane</option><option>Hakkari</option><option>Hatay</option><option>Iğdır</option><option>Isparta</option><option>İstanbul</option><option>İzmir</option><option>Kahramanmaraş</option><option>Karabük</option><option>Karaman</option><option>Kars</option><option>Kastamonu</option><option>Kayseri</option><option>Kilis</option><option>Kırıkkale</option><option>Kırklareli</option><option>Kırşehir</option><option>Kocaeli</option><option>Konya</option><option>Kütahya</option><option>Malatya</option><option>Manisa</option><option>Mardin</option><option>Mersin</option><option>Muğla</option><option>Muş</option><option>Nevşehir</option><option>Niğde</option><option>Ordu</option><option>Osmaniye</option><option>Rize</option><option>Sakarya</option><option>Samsun</option><option>Şanlıurfa</option><option>Siirt</option><option>Sinop</option><option>Şırnak</option><option>Sivas</option><option>Tekirdağ</option><option>Tokat</option><option>Trabzon</option><option>Tunceli</option><option>Uşak</option><option>Van</option><option>Yalova</option><option>Yozgat</option><option>Zonguldak</option></select></div>
+<div class="group"><h3>Teslim şekli</h3><label class="check"><input type="checkbox" name="teslim" value="Elden"> Elden</label><label class="check"><input type="checkbox" name="teslim" value="Kargo ile"> Kargo ile</label></div>
+<div class="group"><h3>Öncelik</h3><label class="check"><input type="checkbox" name="oncelik" value="Öğrenci"> Öğrenci</label><label class="check"><input type="checkbox" name="oncelik" value="Çocuklu aile"> Çocuklu aile</label><label class="check"><input type="checkbox" name="oncelik" value="Afetzede"> Afetzede</label></div>
+<button class="btn btn-block" type="reset">Süzgeçleri temizle</button>
+</form>
+<div><div class="list-bar"><span class="muted small" id="count">&nbsp;</span><select id="sort" aria-label="Sırala"><option value="new">En yeni</option><option value="old">En eski</option></select></div>
+<div class="grid" id="results"><p class="muted">İlanlar yükleniyor…</p></div>
+<div class="pager"><button class="btn" id="more" type="button" hidden>Daha fazla göster</button></div></div>
 </div>
-<div class="velvet-rule"></div><footer class="site-footer velvet"><div class="wrap">
+<footer class="site-footer"><div class="wrap">
 <div class="cols">
-<div><a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="40" height="40"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a><p style="margin-top:10px;max-width:26em">Kullanmadığın eşyayı, ona ihtiyacı olan birine ücretsiz ulaştır. Satış yok, takas yok, sadece iyilik.</p></div>
-<div><h4>Platform</h4><ul><li><a href="ilanlar.html">İlanlar</a></li><li><a href="ilan-ver.html">Eşya ver</a></li><li><a href="index.html#nasil">Nasıl çalışır</a></li></ul></div>
-<div><h4>Güven</h4><ul><li><a href="kurallar.html">Kurallar</a></li><li><a href="kurallar.html#dogrulama">Kimlik doğrulama</a></li><li><a href="iletisim.html">Şikâyet bildir</a></li></ul></div>
-<div><h4>Kurumsal</h4><ul><li><a href="hakkimizda.html">Hakkımızda</a></li><li><a href="kvkk.html">KVKK aydınlatma metni</a></li><li><a href="iletisim.html">İletişim</a></li></ul></div>
+<div class="about"><a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a><p style="margin-top:12px;max-width:26em">Kullanmadığın eşyayı, ona ihtiyacı olan birine ücretsiz ulaştır. Satış yok, takas yok, sadece iyilik.</p></div>
+<div><h4>Platform</h4><ul><li><a href="ilanlar.html">İlanlar</a></li><li><a href="ilan-ver.html">Eşya ver</a></li><li><a href="index.html#nasil">Nasıl çalışır</a></li><li><a href="hesabim.html">Hesabım</a></li></ul></div>
+<div><h4>Güven</h4><ul><li><a href="kurallar.html">Kurallar</a></li><li><a href="kurallar.html#dogrulama">Üyelik ve doğrulama</a></li><li><a href="iletisim.html?konu=sikayet">Şikâyet bildir</a></li></ul></div>
+<div><h4>Kurumsal</h4><ul><li><a href="hakkimizda.html">Hakkımızda</a></li><li><a href="kosullar.html">Kullanım koşulları</a></li><li><a href="kvkk.html">KVKK aydınlatma metni</a></li><li><a href="iletisim.html">İletişim</a></li></ul></div>
 </div>
 <div class="bottom"><span>© 2026 kimelazım.com</span><span>Bir Pars Studios projesidir.</span></div>
-</div></footer></body></html>
+</div></footer>
+<div id="toast" class="toast" role="status" hidden></div>
+</body></html>
