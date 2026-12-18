@@ -4,17 +4,17 @@
 <meta name="description" content="Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=6">
+<link rel="stylesheet" href="assets/style.css?v=7">
 <link rel="icon" href="assets/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/favicon-32.png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#333b2c"><meta name="view-transition" content="same-origin">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f2a1c"><meta name="view-transition" content="same-origin">
 <meta property="og:site_name" content="Kime lazım?"><meta property="og:locale" content="tr_TR"><meta property="og:type" content="website"><meta property="og:title" content="Mesajlar · Kime lazım?"><meta property="og:description" content="Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır."><meta property="og:image" content="https://xn--kimelazm-zkb.com/assets/paylasim.jpg"><meta name="twitter:card" content="summary_large_image">
-<script type="module" src="assets/app.js?v=6"></script>
+<script type="module" src="assets/app.js?v=7"></script>
 </head><body data-page="messages">
 <a class="skip" href="#main">İçeriğe geç</a>
 <header class="site-header"><div class="wrap">
 <a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a>
-<nav class="nav"><a href="ilanlar.html">İlanlar</a><a href="index.html#nasil">Nasıl çalışır</a><a href="kurallar.html">Kurallar</a><a href="sss.html">SSS</a></nav>
-<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a></div>
+<nav class="nav" id="site-nav"><a href="ilanlar.html">İlanlar</a><a href="index.html#nasil">Nasıl çalışır</a><a href="kurallar.html">Kurallar</a><a href="sss.html">SSS</a><a class="btn btn-primary nav-cta" href="ilan-ver.html">Eşya ver</a></nav>
+<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary hdr-cta" href="ilan-ver.html">Eşya ver</a><button class="menu-btn" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span></span></button></div>
 </div><span class="nav-progress" aria-hidden="true"></span></header>
 <main id="main">
 
@@ -32,4 +32,5 @@
 <div class="bottom"><span>© 2026 kimelazım.com</span><span>Bir Pars Studios projesidir.</span></div>
 </div></footer>
 <div id="toast" class="toast" role="status" hidden></div>
+<script>(function(){var h=document.querySelector('.site-header'),b=h&&h.querySelector('.menu-btn');if(!b)return;b.addEventListener('click',function(){var o=h.classList.toggle('menu-open');b.setAttribute('aria-expanded',o);b.setAttribute('aria-label',o?'Menüyü kapat':'Menüyü aç');});})();</script>
 </body></html>

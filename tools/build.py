@@ -1,7 +1,7 @@
 # kimelazım.com sayfa üreticisi. Çalıştır: python3 tools/build.py
 import os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'
-V='6'  # önbellek kırıcı
+V='7'  # önbellek kırıcı
 PHONE=''  # iletişim telefonu, örn. '0532 000 00 00' (boşsa gösterilmez)
 def tel_href(p): return 'tel:+90'+''.join(ch for ch in p if ch.isdigit()).lstrip('0')
 I={
@@ -28,15 +28,15 @@ def head(title,page,active='',desc='Kullanmadığın eşyayı ihtiyacı olan bir
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v={V}">
 <link rel="icon" href="assets/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/favicon-32.png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#333b2c"><meta name="view-transition" content="same-origin">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f2a1c"><meta name="view-transition" content="same-origin">
 <meta property="og:site_name" content="Kime lazım?"><meta property="og:locale" content="tr_TR"><meta property="og:type" content="website"><meta property="og:title" content="{title} · Kime lazım?"><meta property="og:description" content="{desc}"><meta property="og:image" content="https://xn--kimelazm-zkb.com/assets/paylasim.jpg"><meta name="twitter:card" content="summary_large_image">
 <script type="module" src="assets/app.js?v={V}"></script>
 </head><body data-page="{page}">
 <a class="skip" href="#main">İçeriğe geç</a>
 <header class="site-header"><div class="wrap">
 {LOGO}
-<nav class="nav">{n}</nav>
-<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a></div>
+<nav class="nav" id="site-nav">{n}<a class="btn btn-primary nav-cta" href="ilan-ver.html">Eşya ver</a></nav>
+<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary hdr-cta" href="ilan-ver.html">Eşya ver</a><button class="menu-btn" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span></span></button></div>
 </div><span class="nav-progress" aria-hidden="true"></span></header>
 <main id="main">
 '''
@@ -52,6 +52,7 @@ FOOT=f'''</main>
 <div class="bottom"><span>© 2026 kimelazım.com</span><span>Bir Pars Studios projesidir.</span></div>
 </div></footer>
 <div id="toast" class="toast" role="status" hidden></div>
+<script>(function(){{var h=document.querySelector('.site-header'),b=h&&h.querySelector('.menu-btn');if(!b)return;b.addEventListener('click',function(){{var o=h.classList.toggle('menu-open');b.setAttribute('aria-expanded',o);b.setAttribute('aria-label',o?'Menüyü kapat':'Menüyü aç');}});}})();</script>
 </body></html>'''
 def w(name,html): open(OUT+name,'w').write(html)
 cat_opts=''.join(f'<option>{c[0]}</option>' for c in CATS)
@@ -61,7 +62,7 @@ cats=''.join(f'<a class="cat" href="ilanlar.html?kategori={n.replace(" ","+")}">
 w('index.html',head('Ücretsiz eşya paylaşımı','home')+f'''
 <section class="hero"><div class="wrap">
 <div><span class="kicker">Ücretsiz eşya paylaşım platformu</span><h1>Sana lazım değilse,<br><em>birine lazımdır.</em></h1>
-<p class="lead">Kullanmadığın eşyayı ücretsiz olarak ihtiyacı olan birine ver. Ya da sana lazım olan bir eşyayı burada bul. Satış yok, pazarlık yok.</p>
+<p class="lead">Kullanmadığın eşyayı ücretsiz olarak ihtiyacı olan birine ver.<span class="hide-sm"> Ya da sana lazım olan bir eşyayı burada bul.</span> Satış yok, pazarlık yok.</p>
 <form class="search" action="ilanlar.html"><input type="search" name="q" placeholder="Ne arıyorsun? Örneğin: çalışma masası" aria-label="Eşya ara"><button class="btn" type="submit">Ara</button></form></div>
 <div class="choose">
 <a class="choice primary" href="ilan-ver.html"><strong>Eşya vermek istiyorum</strong><span>Fotoğrafını çek, ilanını aç, kime vereceğini sen seç.</span></a>
@@ -69,10 +70,10 @@ w('index.html',head('Ücretsiz eşya paylaşımı','home')+f'''
 </div>
 </div>
 <div class="wrap stats" data-reveal>
-<div class="stat"><b>0 ₺</b><span>Her eşya ücretsiz. Para, kapora ya da takas yok.</span></div>
-<div class="stat"><b>%100</b><span>E-postası ya da Google hesabı doğrulanmış üyeler.</span></div>
-<div class="stat"><b>3</b><span>Herkesin en fazla üç açık talebi olur. Eşyalar adil dağılır.</span></div>
-<div class="stat"><b>81 il</b><span>Elden ya da kargoyla, Türkiye'nin her yerinden.</span></div>
+<div class="stat"><b>0 ₺</b><em>Tamamen ücretsiz</em><span>Her eşya ücretsiz. Para, kapora ya da takas yok.</span></div>
+<div class="stat"><b>%100</b><em>Doğrulanmış üyeler</em><span>E-postası ya da Google hesabı doğrulanmış üyeler.</span></div>
+<div class="stat"><b>3</b><em>Kişi başı açık talep</em><span>Herkesin en fazla üç açık talebi olur. Eşyalar adil dağılır.</span></div>
+<div class="stat"><b>81 il</b><em>Türkiye geneli</em><span>Elden ya da kargoyla, Türkiye'nin her yerinden.</span></div>
 </div>
 <div class="hazard" aria-hidden="true"></div></section>
 <section class="section"><div class="wrap">
@@ -115,11 +116,14 @@ w('ilanlar.html',head('İlanlar','list','İlanlar')+f'''
 <div class="wrap layout">
 <form class="filters" id="filters" onsubmit="return false">
 <div class="group"><h3>Ara</h3><input type="search" name="q" placeholder="Eşya adı" aria-label="Eşya adı"></div>
+<button class="btn btn-block filters-toggle" type="button" aria-expanded="false" onclick="var f=this.form;var o=f.classList.toggle('open');this.setAttribute('aria-expanded',o);this.textContent=o?'Süzgeçleri gizle':'Süzgeçler: kategori, şehir, teslim';">Süzgeçler: kategori, şehir, teslim</button>
+<div class="more-filters">
 <div class="group"><h3>Kategori</h3>{checks('kategori',[c[0] for c in CATS])}</div>
 <div class="group"><h3>Şehir</h3><select name="sehir" aria-label="Şehir">{city_opts('<option value="">Tüm Türkiye</option>')}</select></div>
 <div class="group"><h3>Teslim şekli</h3>{checks('teslim',['Elden','Kargo ile'])}</div>
 <div class="group"><h3>Öncelik</h3>{checks('oncelik',['Öğrenci','Çocuklu aile','Afetzede'])}</div>
 <button class="btn btn-block" type="reset">Süzgeçleri temizle</button>
+</div>
 </form>
 <div><div class="list-bar"><span class="muted small" id="count">&nbsp;</span><select id="sort" aria-label="Sırala"><option value="new">En yeni</option><option value="old">En eski</option></select></div>
 <div class="grid" id="results"><p class="muted">İlanlar yükleniyor…</p></div>
