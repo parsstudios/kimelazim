@@ -45,9 +45,19 @@ service cloud.firestore {
         && request.resource.data.delivery is list && request.resource.data.delivery.size() <= 2
         && request.resource.data.cover is string && request.resource.data.cover.size() <= 120000
         && request.resource.data.photoCount is int && request.resource.data.photoCount >= 0 && request.resource.data.photoCount <= 4;
-      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
-        && onlyChanges(['status', 'chosenUid'])
-        && request.resource.data.status in ['acik', 'verildi', 'teslim'];
+      allow update: if (signedIn() && resource.data.ownerUid == request.auth.uid
+          && onlyChanges(['status', 'chosenUid'])
+          && request.resource.data.status in ['acik', 'verildi', 'teslim'])
+        // Görüntülenme: herkes sayacı yalnızca 1 artırabilir
+        || (onlyChanges(['views']) && request.resource.data.views == resource.data.get('views', 0) + 1)
+        // Favori sayacı: yalnızca favs belgesi aynı anda eklenir/silinirse 1 artar/azalır
+        || (signedIn() && onlyChanges(['favCount']) && (
+              (request.resource.data.favCount == resource.data.get('favCount', 0) + 1
+                && !exists(/databases/$(database)/documents/favs/$(id + '_' + request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/favs/$(id + '_' + request.auth.uid)))
+           || (request.resource.data.favCount == resource.data.get('favCount', 0) - 1
+                && exists(/databases/$(database)/documents/favs/$(id + '_' + request.auth.uid))
+                && !existsAfter(/databases/$(database)/documents/favs/$(id + '_' + request.auth.uid)))));
       allow delete: if (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
 
       match /photos/{n} {
@@ -79,6 +89,24 @@ service cloud.firestore {
         && onlyChanges(['status'])
         && request.resource.data.status in ['bekliyor', 'secildi', 'secilmedi'];
       allow delete: if signedIn() && ((resource.data.requesterUid == request.auth.uid && resource.data.status == 'bekliyor') || isAdmin());
+    }
+
+    // Favoriler: kimliği "ilanId_uid"; yalnızca sahibi görür. İlandaki favCount ile birlikte yazılmak zorunda.
+    match /favs/{fid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && fid == request.resource.data.listingId + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'listingId', 'listingTitle', 'createdAt'])
+        && str(request.resource.data.listingTitle, 1, 80)
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid != request.auth.uid
+        && getAfter(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.get('favCount', 0)
+           == get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.get('favCount', 0) + 1;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid
+        && (!exists(/databases/$(database)/documents/listings/$(resource.data.listingId))
+            || getAfter(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.get('favCount', 0)
+               == get(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.get('favCount', 0) - 1);
     }
 
     // Herkese açık profil: görünen ad + küçük yuvarlak resim (sahibi yazar, herkes okur)

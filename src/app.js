@@ -8,7 +8,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  query, where, orderBy, limit, serverTimestamp, writeBatch, onSnapshot
+  query, where, orderBy, limit, serverTimestamp, writeBatch, onSnapshot, increment
 } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
 
@@ -106,6 +106,49 @@ async function savePublicProfile(photo) {
   _prof[currentUser.uid] = Promise.resolve(data);
 }
 const ICON_MSG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+const ICON_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const ICON_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.6 3.6 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.5 3.1 4.3 6.3C19.5 15.4 12 20 12 20z"/></svg>';
+
+// ---------- görüntülenme ve favoriler
+// Görüntülenme: her tarayıcıdan ilan başına bir kez sayılır, ilan sahibinin kendi bakışı sayılmaz.
+function countView(l) {
+  if (currentUser && currentUser.uid === l.ownerUid) return;
+  const k = 'kl_v_' + l.id;
+  try { if (localStorage.getItem(k)) return; } catch (e) { /* */ }
+  updateDoc(doc(db, 'listings', l.id), { views: increment(1) })
+    .then(() => { try { localStorage.setItem(k, '1'); } catch (e) { /* */ } })
+    .catch((e) => console.warn('görüntülenme sayılamadı', e));
+}
+// Favori: favs/{ilanId_uid} belgesi ve ilandaki favCount birlikte değişir (kurallar ikisini birlikte ister).
+async function setFav(listingId, listingTitle, on) {
+  const ref = doc(db, 'favs', `${listingId}_${currentUser.uid}`);
+  const batch = writeBatch(db);
+  if (on) batch.set(ref, { uid: currentUser.uid, listingId, listingTitle, createdAt: serverTimestamp() });
+  else batch.delete(ref);
+  let listingExists = true;
+  if (!on) { try { listingExists = (await getDoc(doc(db, 'listings', listingId))).exists(); } catch (e) { /* */ } }
+  if (listingExists) batch.update(doc(db, 'listings', listingId), { favCount: increment(on ? 1 : -1) });
+  await batch.commit();
+}
+function statLine(l) {
+  const v = l.views || 0, f = l.favCount || 0;
+  return `<span class="stat-chip" title="Kaç kişi ilanı açtı">${ICON_EYE}<b>${v}</b> görüntülenme</span><span class="stat-chip" title="Kaç kişi favorilerine ekledi">${ICON_HEART}<b>${f}</b> favori</span>`;
+}
+async function favButton(l, el) {
+  if (!currentUser) {
+    el.innerHTML = `<a class="btn btn-block fav-btn" href="giris.html?next=${encodeURIComponent('ilan.html?id=' + l.id)}">${ICON_HEART}<span>Favorilere ekle</span></a>`;
+    return;
+  }
+  let on = false;
+  try { on = (await getDoc(doc(db, 'favs', `${l.id}_${currentUser.uid}`))).exists(); } catch (e) { /* */ }
+  const draw = () => { el.innerHTML = `<button class="btn btn-block fav-btn${on ? ' on' : ''}" type="button" aria-pressed="${on}">${ICON_HEART}<span>${on ? 'Favorilerinde' : 'Favorilere ekle'}</span></button>`; $('button', el).onclick = toggle; };
+  const toggle = async () => {
+    const b = $('button', el); b.disabled = true;
+    try { await setFav(l.id, l.title, !on); on = !on; toast(on ? 'Favorilerine eklendi.' : 'Favorilerinden çıkarıldı.'); } catch (e) { toast(errText(e)); }
+    draw();
+  };
+  draw();
+}
 
 // ---------- oturum
 let currentUser = null, currentProfile = null;
@@ -326,7 +369,7 @@ async function pageDetail() {
   <div class="detail-side">
   ${params.get('yeni') && isOwner ? '<div class="form-ok" style="margin-bottom:16px">İlanın yayında. Gelen talepleri bu sayfada ve Hesabım sayfanda göreceksin.</div>' : ''}
   <div class="panel"><h1 style="font-size:1.6rem">${esc(l.title)}</h1>
-  <dl class="facts"><dt>Durum</dt><dd>${esc(STATUS[l.status])}</dd><dt>Eşyanın durumu</dt><dd>${esc(l.condition)}</dd><dt>Konum</dt><dd>${esc(l.city)}, ${esc(l.district)}</dd><dt>Teslim</dt><dd>${esc((l.delivery || []).join(', '))}</dd><dt>Öncelik</dt><dd>${esc(l.priority)}</dd><dt>İlan tarihi</dt><dd>${esc(fmtDate(l.createdAt))}</dd></dl></div>
+  <dl class="facts"><dt>Durum</dt><dd>${esc(STATUS[l.status])}</dd><dt>Eşyanın durumu</dt><dd>${esc(l.condition)}</dd><dt>Konum</dt><dd>${esc(l.city)}, ${esc(l.district)}</dd><dt>Teslim</dt><dd>${esc((l.delivery || []).join(', '))}</dd><dt>Öncelik</dt><dd>${esc(l.priority)}</dd><dt>İlan tarihi</dt><dd>${esc(fmtDate(l.createdAt))}</dd></dl>${isOwner ? '' : '<div id="fav-slot" style="margin-top:14px"></div>'}</div>
   <div class="panel"><div class="giver"><div class="avatar" id="giver-av">${esc(initials(l.ownerName))}</div><div><strong>${esc(l.ownerName)}</strong><div class="verified">E-postası doğrulanmış üye</div><div class="muted small">${given ? given + ' eşyayı teslim etti' : 'Kime lazım? üyesi'}</div></div></div></div>
   <div id="action"></div>
   <div class="notice">Eşya için ödeme, kapora ya da kargo dışında bir ücret isteyen olursa <button class="link-btn" type="button" id="report-open">bu ilanı bildir</button>.</div>
@@ -347,6 +390,9 @@ async function pageDetail() {
   fillAvatar($('#giver-av'), l.ownerUid, l.ownerName);
   if (params.get('yeni')) history.replaceState(null, '', 'ilan.html?id=' + encodeURIComponent(id));
   $('#report-open').onclick = () => reportForm(l);
+  countView(l);
+  if (!isOwner && l.status === 'acik') favButton(l, $('#fav-slot'));
+  else if ($('#fav-slot')) $('#fav-slot').remove();
   const action = $('#action');
   if (isOwner) return ownerPanel(l, action);
   if (!currentUser) {
@@ -410,6 +456,8 @@ async function ownerPanel(l, action) {
     ${l.status === 'acik' ? `<button class="btn btn-primary btn-sm" type="button" data-choose="${esc(r.id)}">Bu kişiye ver</button>` : `<span class="badge ${cls}">${label}</span>`}</div>`;
   }).join('') : '<p class="muted">Henüz talep yok. Talep geldiğinde burada ve Hesabım sayfanda görünür.</p>';
   action.innerHTML = `<div class="panel"><h3>Senin ilanın</h3>
+  <div class="owner-stats">${statLine(l)}</div>
+  <p class="muted small" style="margin-top:-4px">Bu sayıları sadece sen görürsün.</p>
   ${l.status === 'verildi' && chosen ? `<p>Eşyayı <strong>${esc(chosen.requesterName)}</strong> kişisine vermeyi seçtin. Aşağıdan yazışıp teslimi ayarlayın.</p><button class="btn btn-primary btn-sm" type="button" id="done">Teslim ettim</button> <button class="btn btn-sm" type="button" id="undo">Seçimi geri al</button>` : ''}
   ${l.status === 'teslim' ? '<p>Bu eşyayı teslim ettin. Teşekkürler!</p>' : ''}
   ${l.status === 'acik' ? '<p class="muted small">Talepleri oku, eşyayı kime vereceğini seç. Seçtiğin kişiyle aranızda mesajlaşma açılır.</p>' : ''}
@@ -592,6 +640,8 @@ async function pageAccount() {
       const myReqs = (await getDocs(query(collection(db, 'requests'), where('requesterUid', '==', currentUser.uid)))).docs.map((d) => ({ id: d.id, ...d.data() }));
       for (const l of mine) await deleteListing(l);
       for (const r of myReqs) if (r.status === 'bekliyor') await deleteDoc(doc(db, 'requests', r.id));
+      const myFavs = (await getDocs(query(collection(db, 'favs'), where('uid', '==', currentUser.uid)))).docs.map((d) => d.data());
+      for (const fv of myFavs) await setFav(fv.listingId, '', false).catch(() => {});
       await deleteDoc(doc(db, 'profiles', currentUser.uid)).catch(() => {});
       await deleteDoc(doc(db, 'users', currentUser.uid));
       await deleteUser(currentUser);
@@ -599,19 +649,25 @@ async function pageAccount() {
     } catch (e) { toast(errText(e)); }
   };
   const sec = (title, inner) => { const d = document.createElement('div'); d.className = 'panel wide'; d.innerHTML = `<h3>${title}</h3>${inner}`; box.appendChild(d); return d; };
-  const [mine, myReqs, incoming, chats] = await Promise.all([
+  const [mine, myReqs, incoming, chats, favs] = await Promise.all([
     getDocs(query(collection(db, 'listings'), where('ownerUid', '==', currentUser.uid))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => []),
     getDocs(query(collection(db, 'requests'), where('requesterUid', '==', currentUser.uid))).then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).catch(() => []),
     getDocs(query(collection(db, 'requests'), where('ownerUid', '==', currentUser.uid))).then((s) => s.docs.map((d) => d.data())).catch(() => []),
-    getDocs(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid))).then((s) => s.docs.map((d) => d.data())).catch(() => [])
+    getDocs(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid))).then((s) => s.docs.map((d) => d.data())).catch(() => []),
+    getDocs(query(collection(db, 'favs'), where('uid', '==', currentUser.uid))).then((s) => s.docs.map((d) => d.data())).catch(() => [])
   ]);
   const byNew = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
   mine.sort(byNew); myReqs.sort(byNew);
   sec('İlanlarım', mine.length ? `<ul class="mini-list">${mine.map((l) => {
     const n = incoming.filter((r) => r.listingId === l.id).length, w = incoming.filter((r) => r.listingId === l.id && r.status === 'bekliyor').length;
-    return `<li>${l.cover ? `<img src="${esc(l.cover)}" alt="">` : '<span class="ph"></span>'}<div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(l.id)}">${esc(l.title)}</a><div class="muted small">${esc(STATUS[l.status])} · ${n} talep${w && l.status === 'acik' ? `, <strong>${w} yanıt bekliyor</strong>` : ''}</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(l.id)}">Aç</a></li>`;
+    return `<li>${l.cover ? `<img src="${esc(l.cover)}" alt="">` : '<span class="ph"></span>'}<div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(l.id)}">${esc(l.title)}</a><div class="muted small">${esc(STATUS[l.status])} · ${n} talep${w && l.status === 'acik' ? `, <strong>${w} yanıt bekliyor</strong>` : ''}</div><div class="owner-stats sm">${statLine(l)}</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(l.id)}">Aç</a></li>`;
   }).join('')}</ul>` : '<p class="muted">Henüz ilan vermedin.</p><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
   sec('Taleplerim', myReqs.length ? `<ul class="mini-list">${myReqs.map((r) => { const [label, cls] = REQ_STATUS[r.status] || ['', '']; return `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(r.listingId)}">${esc(r.listingTitle)}</a><div class="muted small">${esc(timeAgo(r.createdAt))}</div></div><span class="badge ${cls}">${label}</span></li>`; }).join('')}</ul>` : '<p class="muted">Henüz bir eşya istemedin.</p><a class="btn" href="ilanlar.html">İlanlara bak</a>');
+  favs.sort(byNew);
+  const favSec = sec('Favorilerim', favs.length ? `<ul class="mini-list">${favs.map((f) => `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(f.listingId)}">${esc(f.listingTitle)}</a><div class="muted small">${esc(timeAgo(f.createdAt))} eklendi</div></div><button class="btn btn-sm" type="button" data-unfav="${esc(f.listingId)}">Çıkar</button></li>`).join('')}</ul>` : '<p class="muted">Beğendiğin ilanları favorilerine ekleyince burada görürsün.</p>');
+  $$('[data-unfav]', favSec).forEach((b) => {
+    b.onclick = async () => { b.disabled = true; try { await setFav(b.dataset.unfav, '', false); b.closest('li').remove(); toast('Favorilerinden çıkarıldı.'); } catch (e) { b.disabled = false; toast(errText(e)); } };
+  });
   if (chats.length) sec('Mesajlar', `<ul class="mini-list">${chats.map((c) => `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(c.listingId)}">${esc(c.listingTitle)}</a><div class="muted small">${esc(c.ownerUid === currentUser.uid ? c.requesterName : c.ownerName)} ile</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(c.listingId)}">Mesajlara git</a></li>`).join('')}</ul>`);
 }
 
