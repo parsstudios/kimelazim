@@ -1,7 +1,7 @@
 # kimelazım.com sayfa üreticisi. Çalıştır: python3 tools/build.py
 import os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'
-V='6'  # önbellek kırıcı
+V='7'  # önbellek kırıcı
 PHONE=''  # iletişim telefonu, örn. '0532 000 00 00' (boşsa gösterilmez)
 def tel_href(p): return 'tel:+90'+''.join(ch for ch in p if ch.isdigit()).lstrip('0')
 I={
@@ -28,7 +28,7 @@ def head(title,page,active='',desc='Kullanmadığın eşyayı ihtiyacı olan bir
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v={V}">
 <link rel="icon" href="assets/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/favicon-32.png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#333b2c"><meta name="view-transition" content="same-origin">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f2a1c"><meta name="view-transition" content="same-origin">
 <meta property="og:site_name" content="Kime lazım?"><meta property="og:locale" content="tr_TR"><meta property="og:type" content="website"><meta property="og:title" content="{title} · Kime lazım?"><meta property="og:description" content="{desc}"><meta property="og:image" content="https://xn--kimelazm-zkb.com/assets/paylasim.jpg"><meta name="twitter:card" content="summary_large_image">
 <script type="module" src="assets/app.js?v={V}"></script>
 </head><body data-page="{page}">

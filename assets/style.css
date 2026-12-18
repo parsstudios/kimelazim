@@ -518,3 +518,133 @@ a, .btn, .card, .cat, .choice, .thread, .hdr-link, .faq, input, select, textarea
   @view-transition { navigation: none; }
   .js-reveal [data-reveal], .js-reveal .grid > .card { opacity: 1; transform: none; }
 }
+
+/* =====================================================================
+   EPOKSİ KATMANI (v7)
+   Fikir: koyu ceviz tahta, üstüne dökülmüş yeşil tonlu şeffaf epoksi.
+   Koyu yüzeylerde ahşap damarı reçinenin altından görünür; açık yüzeyler
+   cilalı, sırlı beyaz gibi parlar. Işık yukarıdan gelir: her yüzeyin üst
+   kenarında ince bir parlama, altında yumuşak bir gölge vardır.
+   ===================================================================== */
+:root {
+  --radius: 10px;
+  --resin: linear-gradient(180deg, rgba(24,36,22,.52) 0%, rgba(18,27,16,.70) 100%);
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.15) 0%, rgba(255,255,255,.06) 1.5px, rgba(255,255,255,.07) 30%, rgba(255,255,255,0) 100%);
+  --sheen: linear-gradient(115deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.07) 42%, rgba(255,255,255,0) 54%);
+  --wood: url("ceviz.jpg");
+  --lacquer: linear-gradient(180deg, #ffffff 0%, #fbf9f4 48%, #f4f0e6 100%);
+  --lift: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(60,45,20,.06), 0 1px 2px rgba(50,35,15,.10), 0 12px 28px -16px rgba(50,35,15,.38);
+  --lift-hi: inset 0 1px 0 #fff, 0 2px 4px rgba(50,35,15,.10), 0 22px 44px -18px rgba(50,35,15,.48);
+  --gold: linear-gradient(180deg, #ffdb73 0%, #f8be2c 48%, #eea60e 52%, #f5b622 100%);
+  --gold-hi: linear-gradient(180deg, #ffe38c 0%, #ffc93f 48%, #f5b011 52%, #fbbf2a 100%);
+  --gold-edge: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -2px 3px rgba(150,95,0,.30), 0 1px 1px rgba(120,80,0,.25), 0 6px 14px -6px rgba(200,140,10,.6);
+  --dark-btn: linear-gradient(180deg, #4b5841 0%, #2f3a29 50%, #252e20 51%, #2d3727 100%);
+  --dark-edge: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -2px 3px rgba(0,0,0,.35), 0 1px 1px rgba(0,0,0,.2), 0 6px 14px -6px rgba(20,28,16,.65);
+  --line: #ddd6c5;
+}
+
+/* zemin: açık akçaağaç üstüne krem reçine, damar yalnızca hafifçe sezilir */
+body { background-color: #efe9dc;
+  background-image: linear-gradient(180deg, rgba(247,243,234,.90), rgba(242,236,224,.90)), url("akcaagac.jpg");
+  background-size: auto, 1600px 900px; }
+
+/* ---------- koyu reçine yüzeyler */
+.site-header, .hero, .band, .site-footer, .contact-info {
+  background-color: #1f2a1c;
+  background-image: var(--gloss), var(--sheen), var(--resin), var(--wood);
+  background-size: 100% 380px, 100% 100%, 100% 100%, 1600px 900px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+}
+.site-header { background-image: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.02) 55%, rgba(0,0,0,.12)), var(--resin), var(--wood);
+  background-size: 100% 100%, 100% 100%, 1600px 900px; background-repeat: no-repeat, no-repeat, repeat;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-bottom: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -1px 0 rgba(0,0,0,.4), 0 3px 0 #e9a80f, 0 4px 0 rgba(120,80,0,.35); }
+.site-header.scrolled { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 3px 0 #e9a80f, 0 10px 26px -8px rgba(0,0,0,.55); }
+.hero { background-image: var(--gloss), radial-gradient(55% 70% at 82% 18%, rgba(255,200,70,.20), transparent 62%), var(--sheen), var(--resin), var(--wood);
+  background-size: 100% 420px, 100% 100%, 100% 100%, 100% 100%, 1600px 900px; background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -18px 30px -20px rgba(0,0,0,.6); }
+.hero::before { background: radial-gradient(50% 70% at 0% 100%, rgba(0,0,0,.30), transparent 70%); }
+.hero h1 { text-shadow: 0 2px 0 rgba(0,0,0,.25), 0 10px 30px rgba(0,0,0,.35); }
+.hero h1 em { color: #ffc93f; text-shadow: 0 1px 0 rgba(120,70,0,.5), 0 0 28px rgba(255,190,40,.35); }
+.band { border-radius: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(0,0,0,.4); }
+.site-footer { border-top: 0; box-shadow: 0 -3px 0 #e9a80f, inset 0 1px 0 rgba(255,255,255,.12); margin-top: 3px; }
+.contact-info { border-radius: var(--radius); border-top: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), inset 0 3px 0 #f2b01e, var(--lift); }
+.foot-mark { -webkit-text-stroke: 1px rgba(255,255,255,.16); }
+.hazard { background: repeating-linear-gradient(-45deg, #f5b622 0 14px, #1c2419 14px 28px); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.4); opacity: 1; }
+.stat { border-top-color: rgba(255,255,255,.18); }
+.stat b { text-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.stat:first-child b { color: #ffc93f; }
+
+/* ---------- butonlar: dökme reçine damlası */
+.btn { border-radius: 9px; border: 1px solid rgba(40,30,15,.28); background: var(--lacquer); color: var(--text); box-shadow: inset 0 1px 0 #fff, inset 0 -2px 3px rgba(60,45,20,.08), 0 1px 2px rgba(50,35,15,.12); }
+.btn:hover { background: linear-gradient(180deg, #fff, #f3ede0); color: var(--text); border-color: rgba(40,30,15,.45); box-shadow: inset 0 1px 0 #fff, 0 6px 14px -8px rgba(50,35,15,.45); transform: translateY(-1px); }
+.btn-primary, .site-header .btn-primary, .search .btn, .choice.primary { background: var(--gold); border: 1px solid #c98d05; color: #1e211c; box-shadow: var(--gold-edge); text-shadow: 0 1px 0 rgba(255,240,190,.6); }
+.btn-primary:hover, .site-header .btn-primary:hover, .search .btn:hover { background: var(--gold-hi); border-color: #b97f00; color: #1e211c; box-shadow: inset 0 1px 0 rgba(255,255,255,.8), inset 0 -2px 3px rgba(150,95,0,.3), 0 10px 22px -8px rgba(230,160,10,.75); }
+.btn-dark, .steps-list li::before { background: var(--dark-btn); }
+.site-header .btn:not(.btn-primary) { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.04) 50%, rgba(0,0,0,.06) 51%, rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.26); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 2px 6px -2px rgba(0,0,0,.4); }
+.site-header .btn:not(.btn-primary):hover { background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.08) 50%, rgba(255,255,255,.04) 51%, rgba(255,255,255,.08)); color: #fff; border-color: rgba(255,255,255,.45); }
+.btn-danger { color: #8f1d1d; border-color: #d4aaaa; }
+.btn-danger:hover { background: linear-gradient(180deg, #b13030, #8f1d1d 50%, #7d1717 51%, #8a1c1c); color: #fff; border-color: #6d1212; }
+.btn-google { background: var(--lacquer); }
+
+/* ---------- açık yüzeyler: sırlı, cilalı panel */
+.card, .panel, .form-card, .filters, .cats, .how-cols, .inbox, .faq, .empty, .chat, .gallery .main {
+  background: var(--lacquer); border: 1px solid rgba(60,45,20,.13); border-radius: var(--radius); box-shadow: var(--lift); }
+.cats, .how-cols { overflow: hidden; }
+.cat { border-right-color: rgba(60,45,20,.10); }
+.cat:hover { background: var(--resin), var(--wood) 0 0 / 1600px 900px; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.how-col + .how-col { border-left: 1px solid rgba(60,45,20,.13); }
+.how-col:hover { background: rgba(255,255,255,.6); }
+.card:hover { box-shadow: var(--lift-hi); border-color: rgba(60,45,20,.25); }
+.thumb { background: linear-gradient(180deg, #ece6d8, #e2dac8); border-bottom: 1px solid rgba(60,45,20,.10); position: relative; }
+.thumb::after, .gallery .main::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.04) 40%, rgba(255,255,255,0) 41%); }
+.gallery .main { position: relative; }
+.gallery .thumbs button { border-radius: 8px; border: 1px solid rgba(60,45,20,.15); box-shadow: var(--lift); }
+.gallery .thumbs button.on { outline: 2px solid #f2b01e; outline-offset: 1px; }
+.empty { border-style: dashed; border-color: rgba(60,45,20,.25); }
+.faq summary::after { color: #c98d05; }
+.inbox { overflow: hidden; }
+.thread.on { background: linear-gradient(90deg, rgba(242,176,30,.12), rgba(255,255,255,0)); }
+
+/* ---------- seçim kartları (ana sayfa) */
+.choice { border-radius: 12px; background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.03) 48%, rgba(0,0,0,.08) 49%, rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 10px 26px -14px rgba(0,0,0,.7); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.choice:hover { border-color: rgba(255,255,255,.5); }
+.choice.primary:hover { background: var(--gold-hi); }
+.choice.primary span { color: #4a3505; text-shadow: none; }
+.search { border-radius: 11px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.7); }
+.search input { border-radius: 10px 0 0 10px; border: 1px solid rgba(0,0,0,.25); background: linear-gradient(180deg, #f3efe6, #fff 40%); box-shadow: inset 0 2px 4px rgba(0,0,0,.12); }
+.search .btn { border-radius: 0 10px 10px 0; }
+
+/* ---------- formlar: içe gömülü, cam gibi alanlar */
+input[type=text], input[type=email], input[type=tel], input[type=password], input[type=search], select, textarea {
+  border-radius: 8px; border: 1px solid rgba(60,45,20,.28); background: linear-gradient(180deg, #f6f3ec 0%, #fff 35%); box-shadow: inset 0 1px 3px rgba(50,35,15,.12); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: #e0a310; box-shadow: inset 0 1px 3px rgba(50,35,15,.1), 0 0 0 3px rgba(242,176,30,.35); }
+label.upload { border-radius: var(--radius); background: rgba(255,255,255,.55); border-color: rgba(60,45,20,.28); box-shadow: inset 0 2px 6px rgba(50,35,15,.06); }
+.previews figure { border-radius: 8px; }
+.form-error, .form-ok, .notice { border-radius: 8px; box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+
+/* ---------- küçük parçalar */
+.tag, .badge { border-radius: 999px; background: linear-gradient(180deg, #fff, #f1ece0); box-shadow: inset 0 1px 0 #fff, 0 1px 1px rgba(50,35,15,.08); }
+.badge.ok { background: linear-gradient(180deg, #eaf5ed, #d3e8da); }
+.badge.wait { background: linear-gradient(180deg, #fff6dc, #f5e4b4); }
+.section-head { border-bottom: 0; position: relative; }
+.section-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #2d3727, #2d3727 70%, rgba(45,55,39,0)); box-shadow: 0 1px 0 rgba(255,255,255,.7); }
+.section-head h2 i { background: var(--gold); border-radius: 6px; box-shadow: var(--gold-edge); color: #1e211c; }
+.steps-list li::before { color: #ffc93f; border-radius: 6px; box-shadow: var(--dark-edge); }
+.msg { border-radius: 12px; background: linear-gradient(180deg, #f3eee3, #e9e2d2); box-shadow: inset 0 1px 0 rgba(255,255,255,.7); }
+.msg.me { background: linear-gradient(180deg, #fff1c8, #f8dd93); }
+.avatar { box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 2px 6px rgba(0,0,0,.25); }
+.toast { border-radius: 10px; background: var(--resin), var(--wood) 0 0 / 1600px 900px; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 14px 30px -10px rgba(0,0,0,.6); }
+.hdr-link { border-radius: 9px; }
+.hdr-link:hover { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.04)); }
+.hdr-link .count { background: var(--gold); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.skip { border-radius: 8px; background: var(--gold); }
+.logo .wm { text-shadow: 0 2px 0 rgba(0,0,0,.3); }
+
+@media (max-width: 640px) {
+  body, .site-header, .hero, .band, .site-footer { background-size: auto, 1100px 620px; }
+  .site-header { background-size: 100% 100%, 100% 100%, 1100px 620px; }
+  .hero { background-size: 100% 360px, 100% 100%, 100% 100%, 100% 100%, 1100px 620px; }
+  .site-footer, .band, .contact-info { background-size: 100% 300px, 100% 100%, 100% 100%, 1100px 620px; }
+}
