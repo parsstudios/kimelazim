@@ -107,7 +107,7 @@ async function savePublicProfile(photo) {
   await setDoc(doc(db, 'profiles', currentUser.uid), data);
   _prof[currentUser.uid] = Promise.resolve(data);
 }
-const ICON_MSG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+const ICON_MSG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="m3.5 6.5 8.5 7 8.5-7"/></svg>';
 const ICON_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const ICON_HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.5 7.6 3.6 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.5 3.1 4.3 6.3C19.5 15.4 12 20 12 20z"/></svg>';
 
@@ -235,10 +235,6 @@ async function pageHome() {
     const open = all.filter((l) => l.status === 'acik');
     box.innerHTML = open.length ? open.slice(0, 8).map(card).join('') :
       emptyBox('Henüz açık ilan yok. İlk eşyayı sen ver, birinin işine yarasın.', '<a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
-    $$('[data-count]').forEach((el) => {
-      const n = open.filter((l) => mainCat(l.category) === el.dataset.count).length;
-      el.textContent = n ? `${n} ilan` : 'Henüz ilan yok';
-    });
   } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); }
 }
 
@@ -798,27 +794,9 @@ function pageContact() {
 const PAGES = { messages: pageMessages, home: pageHome, list: pageList, detail: pageDetail, give: pageGive, auth: pageAuth, account: pageAccount, contact: pageContact };
 ready.then(() => { const fn = PAGES[document.body.dataset.page]; if (fn) fn(); });
 
-// ---------- hareket: görünür olunca beliriş, sayfa geçişinde ilerleme çizgisi, kayan üst bar
-(function motion() {
-  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ---------- üst bar: kaydırınca hafif gölge
+(function () {
   const hdr = document.querySelector('.site-header');
   const onScroll = () => hdr && hdr.classList.toggle('scrolled', window.scrollY > 8);
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  // aynı sitedeki bağlantıya tıklanınca üstte ince ilerleme çizgisi
-  document.addEventListener('click', (e) => {
-    const a = e.target.closest && e.target.closest('a[href]');
-    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target === '_blank') return;
-    const u = new URL(a.href, location.href);
-    if (u.origin !== location.origin || (u.pathname === location.pathname && u.search === location.search)) return;
-    document.body.classList.add('leaving');
-  });
-  addEventListener('pageshow', () => document.body.classList.remove('leaving'));
-  if (reduce || !('IntersectionObserver' in window)) return;
-  document.documentElement.classList.add('js-reveal');
-  const io = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }), { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
-  let stagger = 0, t = null;
-  const watch = (el) => { if (el.dataset.rv) return; el.dataset.rv = '1'; el.style.transitionDelay = (Math.min(stagger++, 8) * 45) + 'ms'; clearTimeout(t); t = setTimeout(() => { stagger = 0; }, 120); io.observe(el); };
-  const scan = (root) => { root.querySelectorAll && root.querySelectorAll('[data-reveal], .grid > .card').forEach(watch); };
-  scan(document);
-  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches('[data-reveal], .grid > .card')) watch(n); scan(n); } }))).observe(document.body, { childList: true, subtree: true });
 })();
