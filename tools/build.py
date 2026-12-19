@@ -1,18 +1,15 @@
 # kimelazım.com sayfa üreticisi. Çalıştır: python3 tools/build.py
 import os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'
-V='10'  # önbellek kırıcı
+V='11'  # önbellek kırıcı
 PHONE=''  # iletişim telefonu, örn. '0532 000 00 00' (boşsa gösterilmez)
 def tel_href(p): return 'tel:+90'+''.join(ch for ch in p if ch.isdigit()).lstrip('0')
-I={
-'tv':'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg>',
-'book':'<svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>',
-'shirt':'<svg viewBox="0 0 24 24"><path d="M8 3l-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg>',
-'baby':'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>',
-'box':'<svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>',
-'chair':'<svg viewBox="0 0 24 24"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>',
-}
-CATS=[('Elektronik','tv'),('Ev eşyası','chair'),('Kitap ve kırtasiye','book'),('Giyim','shirt'),('Bebek ve çocuk','baby'),('Diğer','box')]
+import json, html
+SRC=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','src')
+I=json.load(open(os.path.join(SRC,'icons.json')))
+CATS=json.load(open(os.path.join(SRC,'categories.json')))  # [{n: ana kategori, i: ikon, s: [alt kategoriler]}]
+def q(v): return html.escape(v,quote=True)
+def kat_url(v): return 'ilanlar.html?kategori='+v.replace(' ','+')
 CITIES="Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kilis,Kırıkkale,Kırklareli,Kırşehir,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Şanlıurfa,Siirt,Sinop,Şırnak,Sivas,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak".split(',')
 def city_opts(first): return first+''.join(f'<option>{c}</option>' for c in CITIES)
 LOGO='<a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a>'
@@ -54,10 +51,15 @@ FOOT=f'''</main>
 <script>(function(){{var h=document.querySelector('.site-header'),b=h&&h.querySelector('.menu-btn');if(!b)return;b.addEventListener('click',function(){{var o=h.classList.toggle('menu-open');b.setAttribute('aria-expanded',o);b.setAttribute('aria-label',o?'Menüyü kapat':'Menüyü aç');}});}})();</script>
 </body></html>'''
 def w(name,html): open(OUT+name,'w').write(html)
-cat_opts=''.join(f'<option>{c[0]}</option>' for c in CATS)
+cat_opts='<option value="" disabled selected>Kategori seç</option>'+''.join(
+    f'<optgroup label="{q(c["n"])}">'+''.join(f'<option value="{q(c["n"]+" / "+x)}">{q(x)}</option>' for x in c['s'])+f'<option value="{q(c["n"])}">{"Diğer "+c["n"].lower() if c["s"] else c["n"]}</option></optgroup>' for c in CATS)
 
 # ---------- ana sayfa
-cats=''.join(f'<a class="cat" href="ilanlar.html?kategori={n.replace(" ","+")}">{I[ic]}<span>{n}<small data-count="{n}">&nbsp;</small></span></a>' for n,ic in CATS)
+def cat_tile(c):
+    subs=''.join(f'<li><a href="{q(kat_url(c["n"]+" / "+x))}">{q(x)}</a></li>' for x in c['s'][:5])
+    more=f'<li><a class="all" href="{q(kat_url(c["n"]))}">Tümü ({len(c["s"])} alt kategori)</a></li>' if len(c['s'])>5 else ''
+    return f'<div class="cat"><a class="cat-main" href="{q(kat_url(c["n"]))}">{I[c["i"]]}<span>{q(c["n"])}<small data-count="{q(c["n"])}">&nbsp;</small></span></a>{f"<ul>{subs}{more}</ul>" if subs else ""}</div>'
+cats=''.join(cat_tile(c) for c in CATS if c['n']!='Diğer')  # Diğer ana sayfada yok, süzgeçte ve ilan verirken var
 w('index.html',head('Ücretsiz eşya paylaşımı','home')+f'''
 <section class="hero"><div class="wrap">
 <h1>Sana lazım değilse, <em>birine lazımdır.</em></h1>
@@ -98,6 +100,7 @@ w('index.html',head('Ücretsiz eşya paylaşımı','home')+f'''
 '''+FOOT)
 
 # ---------- ilanlar
+cat_tree=''.join(f'<details class="cat-node"><summary><label class="check"><input type="checkbox" name="kategori" value="{q(c["n"])}"> {q(c["n"])}</label></summary>'+(f'<div class="subs">'+''.join(f'<label class="check"><input type="checkbox" name="alt" value="{q(c["n"]+" / "+x)}"> {q(x)}</label>' for x in c['s'])+'</div>' if c['s'] else '')+'</details>' for c in CATS)
 def checks(name,lst): return ''.join(f'<label class="check"><input type="checkbox" name="{name}" value="{x}"> {x}</label>' for x in lst)
 w('ilanlar.html',head('İlanlar','list','İlanlar')+f'''
 <div class="wrap page-title"><h1>İlanlar</h1><p class="muted">Hepsi ücretsiz. Beğendiğin ilana tıkla, neden ihtiyacın olduğunu yazarak iste.</p></div>
@@ -106,7 +109,7 @@ w('ilanlar.html',head('İlanlar','list','İlanlar')+f'''
 <div class="group"><h3>Ara</h3><input type="search" name="q" placeholder="Eşya adı" aria-label="Eşya adı"></div>
 <button class="btn btn-block filters-toggle" type="button" aria-expanded="false" onclick="var f=this.form;var o=f.classList.toggle('open');this.setAttribute('aria-expanded',o);this.textContent=o?'Süzgeçleri gizle':'Süzgeçler: kategori, şehir, teslim';">Süzgeçler: kategori, şehir, teslim</button>
 <div class="more-filters">
-<div class="group"><h3>Kategori</h3>{checks('kategori',[c[0] for c in CATS])}</div>
+<div class="group"><h3>Kategori</h3><div class="cat-tree">{cat_tree}</div></div>
 <div class="group"><h3>Şehir</h3><select name="sehir" aria-label="Şehir">{city_opts('<option value="">Tüm Türkiye</option>')}</select></div>
 <div class="group"><h3>Teslim şekli</h3>{checks('teslim',['Elden','Kargo ile'])}</div>
 <div class="group"><h3>Öncelik</h3>{checks('oncelik',['Öğrenci','Çocuklu aile','Afetzede'])}</div>
@@ -132,7 +135,7 @@ w('ilan-ver.html',head('Eşya ver','give')+f'''
 <form class="form-card" id="give-form" hidden>
 <h2>Eşya bilgileri</h2>
 <div class="field"><label for="f-title">Başlık</label><input id="f-title" name="title" type="text" maxlength="80" required placeholder="Örneğin: 32 inç televizyon"></div>
-<div class="row2"><div class="field"><label for="f-cat">Kategori</label><select id="f-cat" name="category">{cat_opts}</select></div>
+<div class="row2"><div class="field"><label for="f-cat">Kategori</label><select id="f-cat" name="category" required>{cat_opts}</select></div>
 <div class="field"><label for="f-cond">Durumu</label><select id="f-cond" name="condition"><option>Yeni gibi</option><option>Az kullanılmış</option><option>Kullanılmış, çalışır</option><option>Tamir gerekiyor</option></select></div></div>
 <div class="field"><label for="f-desc">Açıklama</label><textarea id="f-desc" name="desc" maxlength="2000" required placeholder="Eşyanın durumu, eksikleri, ölçüleri. Kime vermek istediğini de yazabilirsin."></textarea></div>
 <div class="field"><label for="f-photos">Fotoğraflar</label>

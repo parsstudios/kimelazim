@@ -1,0 +1,19 @@
+[
+ {"n": "Elektronik", "i": "tv", "s": ["Cep telefonu", "Telefon aksesuarı", "Bilgisayar", "Tablet", "Bilgisayar parçası", "Monitör", "Yazıcı ve tarayıcı", "Televizyon", "Ses sistemi ve kulaklık", "Fotoğraf ve kamera", "Oyun konsolu", "Akıllı saat", "Kablo ve şarj aleti"]},
+ {"n": "Beyaz eşya", "i": "fridge", "s": ["Buzdolabı", "Çamaşır makinesi", "Kurutma makinesi", "Bulaşık makinesi", "Fırın ve ocak", "Derin dondurucu", "Klima", "Isıtıcı ve soba", "Süpürge"]},
+ {"n": "Ev ve mobilya", "i": "chair", "s": ["Koltuk ve kanepe", "Masa", "Sandalye", "Yatak ve baza", "Gardırop ve dolap", "Kitaplık ve raf", "TV ünitesi", "Çalışma masası", "Halı ve kilim", "Perde", "Nevresim ve battaniye", "Aydınlatma", "Dekorasyon", "Banyo"]},
+ {"n": "Mutfak", "i": "pot", "s": ["Tencere ve tava", "Tabak ve bardak", "Çatal, kaşık, bıçak", "Küçük ev aletleri", "Çay ve kahve makinesi", "Saklama kabı", "Mutfak gereçleri"]},
+ {"n": "Giyim ve ayakkabı", "i": "shirt", "s": ["Kadın giyim", "Erkek giyim", "Mont ve kaban", "Ayakkabı", "Çanta", "Aksesuar", "Saat ve takı", "İş kıyafeti"]},
+ {"n": "Bebek ve çocuk", "i": "baby", "s": ["Bebek arabası", "Oto koltuğu", "Beşik ve park yatak", "Mama sandalyesi", "Bebek giyim", "Çocuk giyim", "Oyuncak", "Bebek bakım", "Emzirme ve beslenme", "Çocuk odası"]},
+ {"n": "Kitap ve kırtasiye", "i": "book", "s": ["Ders kitabı", "Sınav hazırlık", "Üniversite kitabı", "Roman ve edebiyat", "Çocuk kitabı", "Yabancı dil", "Dergi", "Okul çantası", "Kırtasiye malzemesi", "Hesap makinesi"]},
+ {"n": "Müzik ve enstrüman", "i": "music", "s": ["Gitar", "Bağlama ve saz", "Piyano ve klavye", "Davul ve perküsyon", "Yaylı çalgılar", "Üflemeli çalgılar", "Amfi ve hoparlör", "Mikrofon", "Ses kartı ve mikser", "DJ ekipmanı", "Kablo ve aksesuar", "Nota ve metot"]},
+ {"n": "Spor ve outdoor", "i": "ball", "s": ["Bisiklet", "Scooter ve paten", "Fitness ekipmanı", "Kamp malzemesi", "Top ve takım sporları", "Kış sporları", "Su sporları", "Spor giyim"]},
+ {"n": "Hobi ve oyun", "i": "puzzle", "s": ["Kutu oyunu", "Yapboz", "Resim ve sanat malzemesi", "El işi", "Koleksiyon", "Plak, CD, DVD", "Model ve maket"]},
+ {"n": "Araba parçaları", "i": "car", "s": ["Lastik", "Jant", "Motor parçası", "Kaporta parçası", "Far ve stop", "İç aksesuar", "Ses ve multimedya", "Akü", "Oto bakım malzemesi", "Diğer parça"]},
+ {"n": "Motosiklet parçaları", "i": "moto", "s": ["Kask", "Mont ve koruma", "Lastik ve jant", "Motor parçası", "Kaporta parçası", "Aksesuar", "Diğer parça"]},
+ {"n": "Yapı ve bahçe", "i": "tool", "s": ["El aletleri", "Elektrikli aletler", "Bahçe aletleri", "Saksı ve bitki", "Bahçe mobilyası", "Hırdavat", "Boya ve tadilat"]},
+ {"n": "Sağlık ve bakım", "i": "health", "s": ["Tekerlekli sandalye", "Yürüteç ve baston", "Hasta yatağı", "Ölçüm cihazı", "Ortopedik ürün", "Kişisel bakım"]},
+ {"n": "Evcil hayvan", "i": "paw", "s": ["Mama", "Kum ve kap", "Kafes ve taşıma", "Yatak ve oyuncak", "Akvaryum", "Tasma ve aksesuar"]},
+ {"n": "Ofis ve iş", "i": "office", "s": ["Ofis mobilyası", "Ofis malzemesi", "Dükkân ekipmanı", "Mesleki ekipman"]},
+ {"n": "Diğer", "i": "box", "s": []}
+]
