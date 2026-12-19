@@ -1,7 +1,7 @@
 # kimelazım.com sayfa üreticisi. Çalıştır: python3 tools/build.py
 import os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'
-V='7'  # önbellek kırıcı
+V='10'  # önbellek kırıcı
 PHONE=''  # iletişim telefonu, örn. '0532 000 00 00' (boşsa gösterilmez)
 def tel_href(p): return 'tel:+90'+''.join(ch for ch in p if ch.isdigit()).lstrip('0')
 I={

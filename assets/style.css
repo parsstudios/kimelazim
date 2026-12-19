@@ -825,3 +825,63 @@ label.upload { border-radius: var(--radius); background: rgba(255,255,255,.55); 
   .cat small { font-size: .74rem; }
   .section-head h2 { font-size: 1.25rem; }
 }
+
+/* =====================================================================
+   SADE RENK (v10)
+   Sarı yalnızca logoda ve ana butonda. Parlaklık yalnızca üst bar ve
+   butonlarda. Diğer yüzeyler düz: beyaz kartlar, sade gölge.
+   ===================================================================== */
+:root { --line: #dedad2; }
+body { background: #f3f1ec; }
+
+/* üst bar: parlak kalır, sarı alt çizgi yerine koyu kenar */
+.site-header { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 -1px 0 rgba(0,0,0,.45), 0 1px 0 rgba(0,0,0,.25); }
+.site-header.scrolled { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 8px 22px -10px rgba(0,0,0,.5); }
+.site-header.menu-open .nav { border-bottom: 1px solid rgba(0,0,0,.4); }
+.hdr-profile .avatar { border-color: rgba(255,255,255,.7); }
+
+/* koyu ahşap bölümler: parıltısız, düz reçine */
+.hero, .band, .site-footer, .contact-info { background-image: var(--resin), var(--wood); background-size: 100% 100%, 1600px 900px; background-repeat: no-repeat, repeat; }
+.hero { box-shadow: none; }
+.site-footer { box-shadow: none; margin-top: 0; border-top: 1px solid rgba(0,0,0,.3); }
+.contact-info { box-shadow: none; }
+.hero h1, .hero h1 em { color: #fff; text-shadow: none; }
+.hero h1 em { color: #e7dcc2; }
+.band li::marker, .prose li::marker { color: currentColor; }
+.band a, .contact-info a, .foot-phone a { color: #fff !important; }
+.contact-info .kicker { color: var(--ink-muted); }
+::selection { background: #d8d2c2; color: var(--text); }
+
+/* açık yüzeyler: düz beyaz, ince çerçeve, hafif gölge */
+.card, .panel, .form-card, .filters, .cats, .how-cols, .inbox, .faq, .empty, .chat, .gallery .main {
+  background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(30,28,20,.06); }
+.card:hover { box-shadow: 0 6px 18px -8px rgba(30,28,20,.25); border-color: #c9c3b6; }
+.thumb { background: #ebe8e1; }
+.thumb::after, .gallery .main::after { content: none; }
+.cat:hover { background: #f5f3ee; color: var(--text); box-shadow: none; }
+.cat:hover svg { stroke: var(--text); }
+.cat:hover small { color: var(--muted); }
+.how-col:hover { background: transparent; }
+.tag, .badge { background: #f4f2ed; box-shadow: none; }
+.badge.ok { background: #e6f1e9; }
+.badge.wait { background: #f6efdc; }
+.msg { background: #f1eee7; box-shadow: none; }
+.msg.me { background: #e7ecdf; }
+.thread.on { background: #f5f3ee; border-left-color: var(--ink); }
+.gallery .thumbs button { box-shadow: none; }
+.gallery .thumbs button.on { outline-color: var(--ink); }
+.notice { background: #f4f2ed; border-left-color: var(--ink); }
+.faq summary::after { color: var(--muted); }
+label.upload { background: #fff; box-shadow: none; }
+
+/* bağlantılar ve küçük işaretler: nötr */
+a { text-decoration-color: rgba(30,33,28,.35); }
+.section-head a, .link-btn { text-decoration-color: rgba(30,33,28,.35); }
+.steps-list li::before { background: var(--ink); color: #fff; box-shadow: none; }
+.input:focus, input:focus, select:focus, textarea:focus { border-color: #5d6a4e; box-shadow: 0 0 0 3px rgba(77,90,60,.22); }
+input:focus-visible, .btn:focus-visible, a:focus-visible { outline-color: #5d6a4e; }
+
+/* butonlar: parlak kalır. Sarı yalnızca ana buton (Eşya ver) */
+.search .btn { background: var(--dark-btn); border-color: #1c2318; color: #fff; text-shadow: none; box-shadow: var(--dark-edge); }
+.search .btn:hover { background: linear-gradient(180deg, #56654a 0%, #36422f 50%, #2b3525 51%, #333e2c 100%); color: #fff; border-color: #1c2318; box-shadow: var(--dark-edge); }
+.btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger):not(.site-header .btn):not(.search .btn) { background: linear-gradient(180deg, #ffffff 0%, #f6f4ef 50%, #eeebe3 51%, #f4f2ec 100%); }
