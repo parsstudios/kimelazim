@@ -1,7 +1,7 @@
 # kimelazım.com sayfa üreticisi. Çalıştır: python3 tools/build.py
 import os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'
-V='12'  # önbellek kırıcı
+V='13'  # önbellek kırıcı
 PHONE=''  # iletişim telefonu, örn. '0532 000 00 00' (boşsa gösterilmez)
 def tel_href(p): return 'tel:+90'+''.join(ch for ch in p if ch.isdigit()).lstrip('0')
 import json, html
@@ -12,29 +12,37 @@ def q(v): return html.escape(v,quote=True)
 def kat_url(v): return 'ilanlar.html?kategori='+v.replace(' ','+')
 CITIES="Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kilis,Kırıkkale,Kırklareli,Kırşehir,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Şanlıurfa,Siirt,Sinop,Şırnak,Sivas,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak".split(',')
 def city_opts(first): return first+''.join(f'<option>{c}</option>' for c in CITIES)
-LOGO='<a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo-ikon.png" alt="" width="52" height="52"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM?</span></span></a>'
+LOGO='<a class="logo" href="index.html" aria-label="Kime lazım? ana sayfa"><img src="assets/logo.svg" alt="" width="48" height="48"><span class="wm"><span class="k">KİME</span> <span class="l">LAZIM ?</span></span></a>'
+def ic(d,cls='ic'): return f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true">{d}</svg>'
+IC_PLUS=ic('<path d="M12 5v14M5 12h14"/>')
+IC_LIST=ic('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6"/><circle cx="4.5" cy="12" r=".6"/><circle cx="4.5" cy="18" r=".6"/>')
+IC_SEARCH=ic('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>')
+IC_ARROW=ic('<path d="M5 12h14M13 6l6 6-6 6"/>','ic arr')
+IC_LEAF=ic('<path d="M20 4c-9 0-15 4.5-15 11 0 2 .6 3.6 1.6 5 1.2-5.5 5-9.5 9.4-11.5C12 11 9 14.5 7.6 19.6 9 20.5 10.6 21 12.3 21 17.8 21 20 15 20 4z"/>')
+IC_PEOPLE=ic('<circle cx="12" cy="7.5" r="3.2"/><path d="M5.8 20v-1.2c0-3.2 2.8-5.6 6.2-5.6s6.2 2.4 6.2 5.6V20"/><circle cx="5" cy="9.3" r="2.3"/><circle cx="19" cy="9.3" r="2.3"/><path d="M1.6 18.5v-.6c0-2.2 1.5-3.9 3.6-4.2M22.4 18.5v-.6c0-2.2-1.5-3.9-3.6-4.2"/>')
+IC_CYCLE=ic('<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.8 3v4.4h-4.4M5.2 21v-4.4h4.4"/>')
 GOOGLE_SVG='<svg class="g-logo" width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.570-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.780 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.930-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>'
 def head(title,page,active='',desc='Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ulaştır.'):
-    nav=[('ilanlar.html','İlanlar'),('index.html#nasil','Nasıl çalışır'),('kurallar.html','Kurallar'),('sss.html','SSS')]
+    nav=[('ilanlar.html','İlanlar'),('index.html#nasil','Nasıl Çalışır'),('kurallar.html','Kurallar'),('sss.html','SSS')]
     n=''.join(f'<a href="{h}"{" class=active" if t==active else ""}>{t}</a>' for h,t in nav)
     return f'''<!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{'Kime lazım? · '+title if page=='home' else title+' · Kime lazım?'}</title>
 <meta name="description" content="{desc}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Montserrat:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v={V}">
 <link rel="icon" href="assets/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/favicon-32.png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f2a1c"><meta name="view-transition" content="same-origin">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffffff">
 <meta property="og:site_name" content="Kime lazım?"><meta property="og:locale" content="tr_TR"><meta property="og:type" content="website"><meta property="og:title" content="{title} · Kime lazım?"><meta property="og:description" content="{desc}"><meta property="og:image" content="https://xn--kimelazm-zkb.com/assets/paylasim.jpg"><meta name="twitter:card" content="summary_large_image">
 <script type="module" src="assets/app.js?v={V}"></script>
 </head><body data-page="{page}">
 <a class="skip" href="#main">İçeriğe geç</a>
 <header class="site-header"><div class="wrap">
 {LOGO}
-<nav class="nav" id="site-nav">{n}<a class="btn btn-primary nav-cta" href="ilan-ver.html">Eşya ver</a></nav>
-<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary hdr-cta" href="ilan-ver.html">Eşya ver</a><button class="menu-btn" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span></span></button></div>
-</div><span class="nav-progress" aria-hidden="true"></span></header>
+<nav class="nav" id="site-nav">{n}<a class="btn btn-primary nav-cta" href="ilan-ver.html">{IC_PLUS}Eşya Ver</a></nav>
+<div class="header-actions"><a class="btn" id="hdr-account" href="giris.html">Giriş yap</a><a class="btn btn-primary hdr-cta" href="ilan-ver.html">{IC_PLUS}Eşya Ver</a><button class="menu-btn" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span></span></button></div>
+</div></header>
 <main id="main">
 '''
 FOOT=f'''</main>
@@ -56,20 +64,33 @@ cat_opts='<option value="" disabled selected>Kategori seç</option>'+''.join(
 
 # ---------- ana sayfa
 def cat_tile(c):
+    n=len(c['s'])
     subs=''.join(f'<li><a href="{q(kat_url(c["n"]+" / "+x))}">{q(x)}</a></li>' for x in c['s'][:5])
-    more=f'<li><a class="all" href="{q(kat_url(c["n"]))}">Tümü ({len(c["s"])} alt kategori)</a></li>' if len(c['s'])>5 else ''
-    return f'<div class="cat"><a class="cat-main" href="{q(kat_url(c["n"]))}">{I[c["i"]]}<span>{q(c["n"])}<small data-count="{q(c["n"])}">&nbsp;</small></span></a>{f"<ul>{subs}{more}</ul>" if subs else ""}</div>'
+    more=f'<a class="all" href="{q(kat_url(c["n"]))}">Tümü ({n} alt kategori){IC_ARROW}</a>' if n else ''
+    return f'<div class="cat"><a class="cat-main" href="{q(kat_url(c["n"]))}"><span class="cat-ic">{I[c["i"]]}</span><span class="cat-tx"><b>{q(c["n"])}</b><small>{n} kategori</small></span>{IC_ARROW}</a>{f"<ul>{subs}</ul>" if subs else ""}{more}</div>'
 cats=''.join(cat_tile(c) for c in CATS if c['n']!='Diğer')  # Diğer ana sayfada yok, süzgeçte ve ilan verirken var
 w('index.html',head('Ücretsiz eşya paylaşımı','home')+f'''
 <section class="hero"><div class="wrap">
-<h1>Sana lazım değilse, <em>birine lazımdır.</em></h1>
-<p class="lead">Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ver, ya da sana lazım olanı burada bul. Satış ve pazarlık yok.</p>
-<form class="search" action="ilanlar.html"><input type="search" name="q" placeholder="Ne arıyorsun? Örneğin: çalışma masası" aria-label="Eşya ara"><button class="btn" type="submit">Ara</button></form>
-<p class="hero-links"><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a><a class="btn btn-ghost" href="ilanlar.html">İlanlara göz at</a></p>
+<div class="hero-media" aria-hidden="true"><img src="assets/hero-oda.jpg" alt="" width="1732" height="870"></div>
+<div class="hero-copy">
+<h1>Sana lazım değilse,<br> birine lazımdır.</h1>
+<p class="lead">Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ver, ya da sana lazım olanı burada bul.</p>
+<p class="lead-strong">Satış ve pazarlık yok.</p>
+</div>
+<div class="hero-actions">
+<form class="search" action="ilanlar.html">{IC_SEARCH}<input type="search" name="q" placeholder="Ne arıyorsun? Örneğin: çalışma masası" aria-label="Eşya ara"><button class="btn btn-primary" type="submit">Ara</button></form>
+<p class="hero-links"><a class="btn btn-primary" href="ilan-ver.html">{IC_PLUS}Eşya Ver</a><a class="btn btn-ghost" href="ilanlar.html">{IC_LIST}İlanlara Göz At</a></p>
+</div>
 </div></section>
+<section class="features-sec"><div class="wrap"><div class="features">
+<div class="feat">{IC_LEAF}<div><strong>Ücretsiz Paylaşım</strong><span>İhtiyaç fazlası eşyaları paylaş.</span></div></div>
+<div class="feat">{IC_PEOPLE}<div><strong>Dayanışma</strong><span>İhtiyaç sahipleriyle buluş.</span></div></div>
+<div class="feat">{IC_CYCLE}<div><strong>Yeniden Kullanım</strong><span>Eşyalara ikinci bir hayat ver.</span></div></div>
+</div></div></section>
 <section class="section cats-sec"><div class="wrap">
+<h2 class="sec-title">Kategoriler</h2>
 <div class="cats">{cats}</div></div></section>
-<section class="section" style="padding-top:0"><div class="wrap">
+<section class="section"><div class="wrap">
 <div class="section-head"><h2>Yeni eklenenler</h2><a href="ilanlar.html">Tüm ilanlar</a></div>
 <div class="grid" id="latest"><p class="muted">İlanlar yükleniyor…</p></div></div></section>
 <section class="section how" id="nasil"><div class="wrap">
