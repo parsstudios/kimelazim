@@ -25,14 +25,16 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
 const MAX_OPEN_REQUESTS = 3;
-const ICONS = {
-  'Elektronik': '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg>',
-  'Ev eşyası': '<svg viewBox="0 0 24 24"><path d="M7 3h10v9H7zM5 12h14v3H5zM7 15v6M17 15v6"/></svg>',
-  'Kitap ve kırtasiye': '<svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>',
-  'Giyim': '<svg viewBox="0 0 24 24"><path d="M8 3l-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg>',
-  'Bebek ve çocuk': '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>',
-  'Diğer': '<svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>'
-};
+import CATEGORIES from './categories.json';
+import ICON_SET from './icons.json';
+// Eski ilanlardaki kategori adlarını yeni ana kategorilere eşle
+const LEGACY_CATS = { 'Ev eşyası': 'Ev ve mobilya', 'Giyim': 'Giyim ve ayakkabı', 'Kitap ve kırtasiye': 'Kitap ve dergi' };
+const mainCat = (c) => { const m = String(c || '').split(' / ')[0]; return LEGACY_CATS[m] || m; };
+const subCat = (c) => String(c || '').split(' / ')[1] || '';
+const ICONS = Object.fromEntries(CATEGORIES.map((c) => [c.n, ICON_SET[c.i]]));
+const catIcon = (c) => ICONS[mainCat(c)] || ICONS['Diğer'];
+const catLink = (v, label) => `<a href="ilanlar.html?kategori=${encodeURIComponent(v)}">${esc(label)}</a>`;
+const catCrumbs = (c) => { const m = mainCat(c), sc = subCat(c); return catLink(m, m) + (sc ? ' / ' + catLink(m + ' / ' + sc, sc) : ''); };
 const STATUS = { acik: 'Açık', verildi: 'Kişi seçildi', teslim: 'Teslim edildi' };
 const REQ_STATUS = { bekliyor: ['Bekliyor', 'wait'], secildi: ['Sana verildi', 'ok'], secilmedi: ['Başkasına verildi', ''] };
 
@@ -218,7 +220,7 @@ async function fetchListings() {
   return _listingCache;
 }
 function card(l) {
-  const img = l.cover ? `<img src="${esc(l.cover)}" alt="" loading="lazy">` : (ICONS[l.category] || ICONS['Diğer']);
+  const img = l.cover ? `<img src="${esc(l.cover)}" alt="" loading="lazy">` : catIcon(l.category);
   const tag = l.status !== 'acik' ? `<span class="tag status">${esc(STATUS[l.status])}</span>` :
     l.priority && l.priority !== 'Fark etmez' ? `<span class="tag">${esc(l.priority)} öncelikli</span>` :
     `<span class="tag">${esc((l.delivery || []).join(', '))}</span>`;
@@ -234,7 +236,7 @@ async function pageHome() {
     box.innerHTML = open.length ? open.slice(0, 8).map(card).join('') :
       emptyBox('Henüz açık ilan yok. İlk eşyayı sen ver, birinin işine yarasın.', '<a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
     $$('[data-count]').forEach((el) => {
-      const n = open.filter((l) => l.category === el.dataset.count).length;
+      const n = open.filter((l) => mainCat(l.category) === el.dataset.count).length;
       el.textContent = n ? `${n} ilan` : 'Henüz ilan yok';
     });
   } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); }
@@ -243,7 +245,13 @@ async function pageHome() {
 async function pageList() {
   const form = $('#filters'), box = $('#results'), more = $('#more');
   const q = params.get('q'); if (q) form.q.value = q;
-  const k = params.get('kategori'); if (k) $$('input[name=kategori]', form).forEach((c) => { c.checked = c.value === k; });
+  const k = params.get('kategori');
+  if (k) {
+    const m = mainCat(k);
+    $$('input[name=kategori]', form).forEach((c) => { c.checked = c.value === m; });
+    $$('input[name=alt]', form).forEach((c) => { c.checked = c.value === k; });
+    const g = $$('input[name=kategori]', form).find((c) => c.checked); if (g) g.closest('.cat-node').open = true;
+  }
   const sh = params.get('sehir'); if (sh) form.sehir.value = sh;
   let all = [];
   try { all = await fetchListings(); } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); return; }
@@ -251,23 +259,36 @@ async function pageList() {
   const render = () => {
     const words = trLower(form.q.value).split(/\s+/).filter(Boolean);
     const cats = $$('input[name=kategori]:checked', form).map((c) => c.value);
+    const subs = $$('input[name=alt]:checked', form).map((c) => c.value);
+    const catOk = (l) => {
+      if (!cats.length && !subs.length) return true;
+      const m = mainCat(l.category), mySubs = subs.filter((x) => mainCat(x) === m);
+      if (mySubs.length) return mySubs.includes(m + ' / ' + subCat(l.category));
+      return cats.includes(m);
+    };
     const del = $$('input[name=teslim]:checked', form).map((c) => c.value);
     const pr = $$('input[name=oncelik]:checked', form).map((c) => c.value);
     const city = form.sehir.value;
     let list = all.filter((l) => l.status === 'acik'
-      && (!cats.length || cats.includes(l.category))
+      && catOk(l)
       && (!city || l.city === city)
       && (!del.length || del.some((d) => (l.delivery || []).includes(d)))
       && (!pr.length || pr.includes(l.priority))
       && words.every((w) => trLower(l.title + ' ' + l.desc + ' ' + l.category + ' ' + l.district).includes(w)));
     if ($('#sort').value === 'old') list = list.slice().reverse();
     $('#count').textContent = list.length ? `${list.length} ilan bulundu` : '';
-    const any = words.length || cats.length || city || del.length || pr.length;
+    const any = words.length || cats.length || subs.length || city || del.length || pr.length;
     box.innerHTML = list.length ? list.slice(0, shown).map(card).join('') :
       emptyBox(any ? 'Bu süzgeçlere uyan açık ilan yok. Süzgeçleri gevşetmeyi dene.' : 'Henüz açık ilan yok. Kullanmadığın bir eşya varsa ilk ilanı sen aç.',
         any ? '<button class="btn" type="button" onclick="document.getElementById(\'filters\').reset()">Süzgeçleri temizle</button>' : '<a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
     more.hidden = list.length <= shown;
   };
+  // Alt kategori seçilince ana kategoriyi de işaretle; ana kaldırılınca altları da kaldır
+  form.addEventListener('change', (ev) => {
+    const t = ev.target, node = t.closest && t.closest('.cat-node'); if (!node) return;
+    if (t.name === 'alt' && t.checked) { $('input[name=kategori]', node).checked = true; node.open = true; }
+    if (t.name === 'kategori') { if (!t.checked) $$('input[name=alt]', node).forEach((c) => { c.checked = false; }); else node.open = true; }
+  });
   form.addEventListener('input', () => { shown = 24; render(); });
   form.addEventListener('change', () => { shown = 24; render(); });
   form.addEventListener('reset', () => setTimeout(() => { shown = 24; render(); }));
@@ -359,12 +380,12 @@ async function pageDetail() {
     l = { id: s.id, ...s.data() };
   } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); return; }
   document.title = l.title + ' · Kime lazım?';
-  $('#crumbs').innerHTML = `<a href="index.html">Ana sayfa</a> / <a href="ilanlar.html?kategori=${encodeURIComponent(l.category)}">${esc(l.category)}</a> / ${esc(l.title)}`;
+  $('#crumbs').innerHTML = `<a href="index.html">Ana sayfa</a> / ${catCrumbs(l.category)} / ${esc(l.title)}`;
   const isOwner = currentUser && currentUser.uid === l.ownerUid;
   let given = 0;
   try { given = (await getDocs(query(collection(db, 'listings'), where('ownerUid', '==', l.ownerUid), where('status', '==', 'teslim')))).size; } catch (e) { /* */ }
   box.innerHTML = `<div class="detail">
-  <div class="detail-main"><div class="gallery"><div class="main" id="g-main">${l.cover ? `<img src="${esc(l.cover)}" alt="${esc(l.title)}">` : (ICONS[l.category] || ICONS['Diğer'])}</div><div class="thumbs" id="g-thumbs"></div></div>
+  <div class="detail-main"><div class="gallery"><div class="main" id="g-main">${l.cover ? `<img src="${esc(l.cover)}" alt="${esc(l.title)}">` : catIcon(l.category)}</div><div class="thumbs" id="g-thumbs"></div></div>
   <div class="panel desc" style="margin-top:20px"><h2>Açıklama</h2><p style="white-space:pre-wrap">${esc(l.desc)}</p></div></div>
   <div class="detail-side">
   ${params.get('yeni') && isOwner ? '<div class="form-ok" style="margin-bottom:16px">İlanın yayında. Gelen talepleri bu sayfada ve Hesabım sayfanda göreceksin.</div>' : ''}
@@ -397,7 +418,7 @@ async function pageDetail() {
   if (isOwner) return ownerPanel(l, action);
   if (!currentUser) {
     action.innerHTML = l.status === 'acik' ? `<div class="panel"><h3>Bu eşya sana lazım mı?</h3><p class="muted">İstemek için üye olman gerekiyor. Üyelik ücretsiz.</p><a class="btn btn-primary btn-block" href="giris.html?next=${encodeURIComponent('ilan.html?id=' + id)}#uye">Üye ol ve iste</a><p class="small" style="margin-top:10px;text-align:center">Zaten üye misin? <a href="giris.html?next=${encodeURIComponent('ilan.html?id=' + id)}">Giriş yap</a></p></div>` :
-      `<div class="panel"><h3>Bu eşya verildi</h3><p class="muted">Benzer eşyalara <a href="ilanlar.html?kategori=${encodeURIComponent(l.category)}">${esc(l.category)}</a> kategorisinden bakabilirsin.</p></div>`;
+      `<div class="panel"><h3>Bu eşya verildi</h3><p class="muted">Benzer eşyalara ${catLink(l.category, subCat(l.category) || mainCat(l.category))} kategorisinden bakabilirsin.</p></div>`;
     return;
   }
   requesterPanel(l, action);
@@ -414,7 +435,7 @@ async function requesterPanel(l, action) {
     if (mine.status === 'secildi') chat(`${l.id}_${currentUser.uid}`, $('#chat-box'), 'Eşya sana verildi. Teslim yerini ve zamanını buradan konuş.');
     return;
   }
-  if (l.status !== 'acik') { action.innerHTML = `<div class="panel"><h3>Bu eşya verildi</h3><p class="muted">Benzer eşyalara <a href="ilanlar.html?kategori=${encodeURIComponent(l.category)}">${esc(l.category)}</a> kategorisinden bakabilirsin.</p></div>`; return; }
+  if (l.status !== 'acik') { action.innerHTML = `<div class="panel"><h3>Bu eşya verildi</h3><p class="muted">Benzer eşyalara ${catLink(l.category, subCat(l.category) || mainCat(l.category))} kategorisinden bakabilirsin.</p></div>`; return; }
   action.innerHTML = '<div id="req-gate"></div>';
   if (!gate($('#req-gate'), 'Eşya istemek')) return;
   let open = 0;
