@@ -304,12 +304,52 @@ async function loadImage(file) {
     const img = new Image(); img.src = url; await img.decode(); return img;
   } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
-function squareAvatar(img) {
-  const side = Math.min(img.naturalWidth, img.naturalHeight), size = 200;
-  const c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
-  g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
-  return c.toDataURL('image/jpeg', 0.82);
+// Profil resmi oturtma: kullanıcı resmi sürükleyip yakınlaştırır, onaylayınca kırpılır.
+// Vazgeçerse null döner.
+function cropAvatar(img) {
+  return new Promise((resolve) => {
+    const W = img.naturalWidth, H = img.naturalHeight, VIEW = 280, OUT = 240;
+    const dlg = document.createElement('dialog'); dlg.className = 'crop-dlg';
+    dlg.innerHTML = `<h3>Profil resmini oturt</h3>
+      <p class="muted small">Resmi sürükleyerek kaydır, alttaki çubukla yakınlaştır.</p>
+      <div class="crop-stage" style="width:${VIEW}px;height:${VIEW}px"><canvas width="${VIEW * 2}" height="${VIEW * 2}"></canvas><span class="crop-ring"></span></div>
+      <label class="crop-zoom"><span>Küçült</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Yakınlaştır"><span>Büyüt</span></label>
+      <div class="crop-actions"><button type="button" class="btn" data-x>Vazgeç</button><button type="button" class="btn btn-primary" data-ok>Onayla</button></div>`;
+    document.body.appendChild(dlg);
+    const cv = $('canvas', dlg), g = cv.getContext('2d'), zoom = $('input', dlg);
+    const base = VIEW / Math.min(W, H); // en küçük ölçek: daireyi tam doldurur
+    let z = 1, cx = W / 2, cy = H / 2; // görünen merkez (resim pikseli)
+    const clamp = () => {
+      const half = VIEW / 2 / (base * z);
+      cx = Math.min(W - half, Math.max(half, cx)); cy = Math.min(H - half, Math.max(half, cy));
+    };
+    const draw = () => {
+      clamp(); const s = base * z * 2;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(img, cv.width / 2 - cx * s, cv.height / 2 - cy * s, W * s, H * s);
+    };
+    const setZoom = (nz) => { z = Math.min(4, Math.max(1, nz)); zoom.value = z; draw(); };
+    zoom.oninput = () => setZoom(+zoom.value);
+    let drag = null;
+    cv.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY, cx, cy }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => {
+      if (!drag) return; const s = base * z * cv.clientWidth / VIEW;
+      cx = drag.cx - (e.clientX - drag.x) / s; cy = drag.cy - (e.clientY - drag.y) / s; draw();
+    };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+    const done = (val) => { dlg.close(); dlg.remove(); resolve(val); };
+    $('[data-x]', dlg).onclick = () => done(null);
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+    $('[data-ok]', dlg).onclick = () => {
+      const side = VIEW / (base * z);
+      const c = document.createElement('canvas'); c.width = c.height = OUT;
+      const o = c.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, OUT, OUT);
+      o.drawImage(img, cx - side / 2, cy - side / 2, side, side, 0, 0, OUT, OUT);
+      done(c.toDataURL('image/jpeg', 0.85));
+    };
+    draw(); dlg.showModal();
+  });
 }
 function toJpeg(img, max, maxBytes) {
   let size = max, q = 0.78, out = '';
@@ -633,7 +673,10 @@ async function pageAccount() {
   $('#p-photo', f).onchange = async (ev) => {
     const file = ev.target.files[0]; ev.target.value = '';
     if (!file || !file.type.startsWith('image/')) return;
-    try { photo = squareAvatar(await loadImage(file)); photoChanged = true; drawAv(); toast('Resim seçildi. Kaydetmeyi unutma.'); } catch (e) { toast('Bu resim açılamadı.'); }
+    let img; try { img = await loadImage(file); } catch (e) { toast('Bu resim açılamadı.'); return; }
+    const out = await cropAvatar(img);
+    if (!out) return;
+    photo = out; photoChanged = true; drawAv(); toast('Resim hazır. Kaydetmeyi unutma.');
   };
   rm.onclick = () => { photo = ''; photoChanged = true; drawAv(); };
   f.onsubmit = async (ev) => {
