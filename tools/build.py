@@ -1,7 +1,7 @@
 # kimelazım.com sayfa üreticisi. Çalıştır: python3 tools/build.py
 import os
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'
-V='7'  # önbellek kırıcı
+V='10'  # önbellek kırıcı
 PHONE=''  # iletişim telefonu, örn. '0532 000 00 00' (boşsa gösterilmez)
 def tel_href(p): return 'tel:+90'+''.join(ch for ch in p if ch.isdigit()).lstrip('0')
 I={
@@ -48,7 +48,6 @@ FOOT=f'''</main>
 <div><h4>Güven</h4><ul><li><a href="kurallar.html">Kurallar</a></li><li><a href="kurallar.html#dogrulama">Üyelik ve doğrulama</a></li><li><a href="iletisim.html?konu=sikayet">Şikâyet bildir</a></li></ul></div>
 <div><h4>Kurumsal</h4><ul><li><a href="hakkimizda.html">Hakkımızda</a></li><li><a href="kosullar.html">Kullanım koşulları</a></li><li><a href="kvkk.html">KVKK aydınlatma metni</a></li><li><a href="iletisim.html">İletişim</a></li><li><a href="sss.html">Sık sorulan sorular</a></li></ul>{f'<p class="foot-phone"><a href="{tel_href(PHONE)}">{PHONE}</a></p>' if PHONE else ''}</div>
 </div>
-<div class="foot-mark" aria-hidden="true">KİME LAZIM?</div>
 <div class="bottom"><span>© 2026 kimelazım.com</span><span>Bir Pars Studios projesidir.</span></div>
 </div></footer>
 <div id="toast" class="toast" role="status" hidden></div>
@@ -58,33 +57,22 @@ def w(name,html): open(OUT+name,'w').write(html)
 cat_opts=''.join(f'<option>{c[0]}</option>' for c in CATS)
 
 # ---------- ana sayfa
-cats=''.join(f'<a class="cat" href="ilanlar.html?kategori={n.replace(" ","+")}">{I[ic]}{n}<small data-count="{n}">&nbsp;</small></a>' for n,ic in CATS)
+cats=''.join(f'<a class="cat" href="ilanlar.html?kategori={n.replace(" ","+")}">{I[ic]}<span>{n}<small data-count="{n}">&nbsp;</small></span></a>' for n,ic in CATS)
 w('index.html',head('Ücretsiz eşya paylaşımı','home')+f'''
 <section class="hero"><div class="wrap">
-<div><span class="kicker">Ücretsiz eşya paylaşım platformu</span><h1>Sana lazım değilse,<br><em>birine lazımdır.</em></h1>
-<p class="lead">Kullanmadığın eşyayı ücretsiz olarak ihtiyacı olan birine ver.<span class="hide-sm"> Ya da sana lazım olan bir eşyayı burada bul.</span> Satış yok, pazarlık yok.</p>
-<form class="search" action="ilanlar.html"><input type="search" name="q" placeholder="Ne arıyorsun? Örneğin: çalışma masası" aria-label="Eşya ara"><button class="btn" type="submit">Ara</button></form></div>
-<div class="choose">
-<a class="choice primary" href="ilan-ver.html"><strong>Eşya vermek istiyorum</strong><span>Fotoğrafını çek, ilanını aç, kime vereceğini sen seç.</span></a>
-<a class="choice" href="ilanlar.html"><strong>Bir eşyaya ihtiyacım var</strong><span>İlanlara göz at, neden ihtiyacın olduğunu yazarak iste.</span></a>
-</div>
-</div>
-<div class="wrap stats" data-reveal>
-<div class="stat"><b>0 ₺</b><em>Tamamen ücretsiz</em><span>Her eşya ücretsiz. Para, kapora ya da takas yok.</span></div>
-<div class="stat"><b>%100</b><em>Doğrulanmış üyeler</em><span>E-postası ya da Google hesabı doğrulanmış üyeler.</span></div>
-<div class="stat"><b>3</b><em>Kişi başı açık talep</em><span>Herkesin en fazla üç açık talebi olur. Eşyalar adil dağılır.</span></div>
-<div class="stat"><b>81 il</b><em>Türkiye geneli</em><span>Elden ya da kargoyla, Türkiye'nin her yerinden.</span></div>
-</div>
-<div class="hazard" aria-hidden="true"></div></section>
-<section class="section"><div class="wrap">
-<div class="section-head"><h2><i>01</i>Kategoriler</h2><a href="ilanlar.html">Tüm ilanlar</a></div>
-<div class="cats" data-reveal>{cats}</div></div></section>
+<h1>Sana lazım değilse, <em>birine lazımdır.</em></h1>
+<p class="lead">Kullanmadığın eşyayı ihtiyacı olan birine ücretsiz ver, ya da sana lazım olanı burada bul. Satış ve pazarlık yok.</p>
+<form class="search" action="ilanlar.html"><input type="search" name="q" placeholder="Ne arıyorsun? Örneğin: çalışma masası" aria-label="Eşya ara"><button class="btn" type="submit">Ara</button></form>
+<p class="hero-links"><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a><a class="btn btn-ghost" href="ilanlar.html">İlanlara göz at</a></p>
+</div></section>
+<section class="section cats-sec"><div class="wrap">
+<div class="cats">{cats}</div></div></section>
 <section class="section" style="padding-top:0"><div class="wrap">
-<div class="section-head"><h2><i>02</i>Yeni eklenenler</h2><a href="ilanlar.html">Tüm ilanlar</a></div>
+<div class="section-head"><h2>Yeni eklenenler</h2><a href="ilanlar.html">Tüm ilanlar</a></div>
 <div class="grid" id="latest"><p class="muted">İlanlar yükleniyor…</p></div></div></section>
 <section class="section how" id="nasil"><div class="wrap">
-<div class="section-head"><h2><i>03</i>Nasıl çalışır</h2><a href="sss.html">Sık sorulan sorular</a></div>
-<div class="how-cols" data-reveal>
+<div class="section-head"><h2>Nasıl çalışır?</h2><a href="sss.html">Sık sorulan sorular</a></div>
+<div class="how-cols">
 <div class="how-col"><h3>Eşya veriyorsan</h3><ol class="steps-list">
 <li><strong>Üye ol.</strong> Google hesabınla ya da e-postanla bir dakikada.</li>
 <li><strong>İlanını aç.</strong> Fotoğraf ekle, durumunu yaz, şehrini ve teslim şeklini seç.</li>
