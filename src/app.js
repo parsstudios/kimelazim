@@ -28,7 +28,7 @@ const MAX_OPEN_REQUESTS = 3;
 import CATEGORIES from './categories.json';
 import ICON_SET from './icons.json';
 // Eski ilanlardaki kategori adlarını yeni ana kategorilere eşle
-const LEGACY_CATS = { 'Ev eşyası': 'Ev ve mobilya', 'Giyim': 'Giyim ve ayakkabı' };
+const LEGACY_CATS = { 'Ev eşyası': 'Ev ve mobilya', 'Giyim': 'Giyim ve ayakkabı', 'Kitap ve kırtasiye': 'Kitap ve dergi' };
 const mainCat = (c) => { const m = String(c || '').split(' / ')[0]; return LEGACY_CATS[m] || m; };
 const subCat = (c) => String(c || '').split(' / ')[1] || '';
 const ICONS = Object.fromEntries(CATEGORIES.map((c) => [c.n, ICON_SET[c.i]]));
