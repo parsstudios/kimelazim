@@ -752,3 +752,16 @@ label.upload { border-radius: var(--radius); background: rgba(255,255,255,.55); 
   .filters.open .more-filters { display: block; }
   .layout { gap: 18px; }
 }
+
+/* ===== İLAN İSTATİSTİKLERİ VE FAVORİ (v9) ===== */
+.owner-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.owner-stats.sm { margin: 6px 0 0; gap: 6px; }
+.stat-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.stat-chip b { color: var(--ink, inherit); font-weight: 700; font-size: 1rem; }
+.owner-stats.sm .stat-chip { padding: 2px 9px; font-size: .8rem; }
+.owner-stats.sm .stat-chip b { font-size: .85rem; }
+.stat-chip svg, .fav-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.fav-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.fav-btn svg { width: 18px; height: 18px; }
+.fav-btn.on { color: #b3261e; border-color: #e3b4b0; }
+.fav-btn.on svg { fill: #c0392b; stroke: #c0392b; }
