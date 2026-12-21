@@ -1,0 +1,18 @@
+{
+  "_note": "Tek kaynak: istemci (src/app.js), Firestore kuralları (tools/build.py firestore.rules içine yazar) ve functions/ bu kalıpları kullanır. RE2 sözdizimi; \\pL harf, \\pN rakam. Metin önce lower() ile küçültülür; i harfleri ı/i ve İ'den gelen birleşik noktayı (U+0307) kabul eder.",
+  "scam": [
+    "tr\\s*[0-9]{2}(\\s*[0-9]{4}){5,6}",
+    "(^|[^\\pL\\pN])[ıi]̇?ban([ıi]̇?|a|[ıi]̇?n|[ıi]̇?m[ıi]̇?z?)?([^\\pL\\pN]|$)",
+    "(^|[^\\pL\\pN])kargo\\s*(paras[ıi]̇?|[üu]cret[ıi]̇?)",
+    "(^|[^\\pL\\pN])kap[ıi]̇?da\\s*[öo]deme",
+    "(^|[^\\pL\\pN])(havale|eft|papara)([^\\pL\\pN]|$)",
+    "(^|[^\\pL\\pN])([üu]cretl[ıi]̇?|sat[ıi]̇?l[ıi]̇?k|f[ıi]̇?yat|kapora)",
+    "[0-9]\\s*(tl|₺)([^\\pL\\pN]|$)"
+  ],
+  "banned": [
+    "(^|[^\\pL\\pN])(ruhsats[ıi]̇?z|tabanca|t[üu]fek|uyu[şs]turucu|ero[ıi]̇?n|re[çc]etel[ıi]̇?\\s*[ıi]̇?la[çc]|alkol|s[ıi]̇?gara|vape|elektron[ıi]̇?k\\s*s[ıi]̇?gara)",
+    "(^|[^\\pL\\pN])esrar([^\\pL\\pN]|$)"
+  ],
+  "msgScam": "İlanlarda ve mesajlarda IBAN, ücret, kargo parası, kapora veya satış ifadeleri kullanılamaz.",
+  "msgBanned": "Yasak ürünler (silah, uyuşturucu, alkol, tütün, reçeteli ilaç gibi) paylaşılamaz."
+}

@@ -10,12 +10,15 @@ import {
   getFirestore, connectFirestoreEmulator, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, orderBy, limit, serverTimestamp, writeBatch, onSnapshot, increment
 } from 'firebase/firestore';
-import { firebaseConfig } from './config.js';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { firebaseConfig, FUNCTIONS_REGION, USE_FUNCTIONS } from './config.js';
+import MOD from './moderation.json';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 auth.languageCode = 'tr';
 const db = getFirestore(app);
+const fns = getFunctions(app, FUNCTIONS_REGION);
 // Yerel test derlemesi için (yayındaki derlemede __EMU__ false)
 if (__EMU__) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 
@@ -25,6 +28,51 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
 const MAX_OPEN_REQUESTS = 3;
+const MAX_DAILY_LISTINGS = 3;
+const CONSENT_VERSION = '2026-12-21';
+const DAY_MS = 86400000;
+
+// ---------- çerez tercihi (localStorage: kl_cookie_consent)
+const COOKIE_KEY = 'kl_cookie_consent', COOKIE_V = 1;
+function cookieBanner(force) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(COOKIE_KEY) || 'null'); } catch (e) { /* */ }
+  if (!force && saved && saved.v === COOKIE_V) return;
+  if (document.getElementById('cookie-bar')) { document.querySelector('#cookie-bar button').focus(); return; }
+  const bar = document.createElement('section');
+  bar.id = 'cookie-bar'; bar.className = 'cookie-bar'; bar.setAttribute('aria-label', 'Çerez tercihi'); bar.setAttribute('role', 'region');
+  const cur = saved && saved.v === COOKIE_V ? saved.choice : '';
+  bar.innerHTML = `<div class="cookie-in"><p><strong>Çerez ve yerel depolama.</strong> Reklam ya da izleme çerezi kullanmıyoruz. Oturumunu açık tutmak ve güvenliği sağlamak için zorunlu tarayıcı depolaması kullanırız. Ayrıntılar <a href="kvkk.html">KVKK aydınlatma metninde</a>.${cur ? ` <span class="muted">Şu anki tercihin: ${cur === 'all' ? 'tümü kabul' : 'sadece zorunlu'}.</span>` : ''}</p>
+  <div class="cookie-actions"><button class="btn btn-sm" type="button" data-c="essential">Sadece zorunlu çerezler</button><button class="btn btn-primary btn-sm" type="button" data-c="all">Kabul et</button></div></div>`;
+  document.body.appendChild(bar);
+  bar.querySelectorAll('[data-c]').forEach((b) => {
+    b.onclick = () => {
+      try { localStorage.setItem(COOKIE_KEY, JSON.stringify({ v: COOKIE_V, choice: b.dataset.c, at: new Date().toISOString() })); } catch (e) { /* */ }
+      bar.remove();
+    };
+  });
+}
+document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('[data-cookie-prefs]'); if (t) { e.preventDefault(); cookieBanner(true); } });
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => cookieBanner(false)); else cookieBanner(false);
+
+// ---------- yasaklı ifade denetimi (kurallar ve sunucu da aynı kalıpları uygular)
+const toJsRe = (p) => new RegExp(p.replace(/\\pL/g, '\\p{L}').replace(/\\pN/g, '\\p{N}'), 'u');
+const SCAM_RE = MOD.scam.map(toJsRe), BANNED_RE = MOD.banned.map(toJsRe);
+function policyProblem(...texts) {
+  const t = texts.join('\n').toLowerCase();
+  if (SCAM_RE.some((r) => r.test(t))) return MOD.msgScam;
+  if (BANNED_RE.some((r) => r.test(t))) return MOD.msgBanned;
+  return '';
+}
+
+// ---------- 5651 trafik kaydı: IP ve port sunucu tarafında (Cloud Functions) alınır
+function logTraffic(action, targetId) {
+  if (!USE_FUNCTIONS || !auth.currentUser) return;
+  httpsCallable(fns, 'logTrafficEvent')({ action, targetId: targetId || null }).catch((e) => console.warn('trafik kaydı yazılamadı', e && e.code));
+}
+// Moderasyon durumu: alan yoksa (eski ilan) yayında sayılır
+const isLive = (l) => !l.modStatus || l.modStatus === 'active';
+const MOD_LABEL = { pending_review: 'İncelemede', rejected: 'Yayından kaldırıldı', hidden_by_reports: 'Şikâyetler nedeniyle gizlendi' };
 import CATEGORIES from './categories.json';
 import ICON_SET from './icons.json';
 // Eski ilanlardaki kategori adlarını yeni ana kategorilere eşle
@@ -38,9 +86,10 @@ const catCrumbs = (c) => { const m = mainCat(c), sc = subCat(c); return catLink(
 const STATUS = { acik: 'Açık', verildi: 'Kişi seçildi', teslim: 'Teslim edildi' };
 const REQ_STATUS = { bekliyor: ['Bekliyor', 'wait'], secildi: ['Sana verildi', 'ok'], secilmedi: ['Başkasına verildi', ''] };
 
-function toast(text) {
+function toast(text, kind = 'info') {
   const t = $('#toast'); if (!t) return;
-  t.textContent = text; t.hidden = false;
+  t.textContent = text; t.hidden = false; t.dataset.kind = kind;
+  t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 4000);
 }
 function showError(el, err) {
@@ -215,8 +264,9 @@ function gate(box, what) {
 let _listingCache = null;
 async function fetchListings() {
   if (_listingCache) return _listingCache;
-  const s = await getDocs(query(collection(db, 'listings'), orderBy('createdAt', 'desc'), limit(500)));
-  _listingCache = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+  // Kurallar herkese yalnızca modStatus == 'active' ilanları listeletir (bileşik dizin gerekmesin diye sıralama istemcide)
+  const s = await getDocs(query(collection(db, 'listings'), where('modStatus', '==', 'active'), limit(500)));
+  _listingCache = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   return _listingCache;
 }
 function card(l) {
@@ -232,11 +282,13 @@ async function pageHome() {
   const box = $('#latest');
   try {
     const all = await fetchListings();
-    const open = all.filter((l) => l.status === 'acik');
+    const open = all.filter((l) => l.status === 'acik' && isLive(l));
     box.innerHTML = open.length ? open.slice(0, 8).map(card).join('') :
       emptyBox('Henüz açık ilan yok. İlk eşyayı sen ver, birinin işine yarasın.', '<a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
   } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); }
+  box.removeAttribute('aria-busy');
 }
+const INVITE_CARD = '<div class="invite-card"><p><strong>Senin de kullanmadığın bir eşyan mı var?</strong> 1 dakikada ücretsiz paylaş.</p><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a></div>';
 
 async function pageList() {
   const form = $('#filters'), box = $('#results'), more = $('#more');
@@ -250,7 +302,7 @@ async function pageList() {
   }
   const sh = params.get('sehir'); if (sh) form.sehir.value = sh;
   let all = [];
-  try { all = await fetchListings(); } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); return; }
+  try { all = await fetchListings(); } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); return; } finally { box.removeAttribute('aria-busy'); }
   let shown = 24;
   const render = () => {
     const words = trLower(form.q.value).split(/\s+/).filter(Boolean);
@@ -265,7 +317,7 @@ async function pageList() {
     const del = $$('input[name=teslim]:checked', form).map((c) => c.value);
     const pr = $$('input[name=oncelik]:checked', form).map((c) => c.value);
     const city = form.sehir.value;
-    let list = all.filter((l) => l.status === 'acik'
+    let list = all.filter((l) => l.status === 'acik' && isLive(l)
       && catOk(l)
       && (!city || l.city === city)
       && (!del.length || del.some((d) => (l.delivery || []).includes(d)))
@@ -274,9 +326,9 @@ async function pageList() {
     if ($('#sort').value === 'old') list = list.slice().reverse();
     $('#count').textContent = list.length ? `${list.length} ilan bulundu` : '';
     const any = words.length || cats.length || subs.length || city || del.length || pr.length;
-    box.innerHTML = list.length ? list.slice(0, shown).map(card).join('') :
-      emptyBox(any ? 'Bu süzgeçlere uyan açık ilan yok. Süzgeçleri gevşetmeyi dene.' : 'Henüz açık ilan yok. Kullanmadığın bir eşya varsa ilk ilanı sen aç.',
-        any ? '<button class="btn" type="button" onclick="document.getElementById(\'filters\').reset()">Süzgeçleri temizle</button>' : '<a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
+    box.innerHTML = list.length ? list.slice(0, shown).map(card).join('') + (list.length <= shown ? INVITE_CARD : '') :
+      emptyBox(any ? 'Bu filtrelere uyan açık ilan yok. Filtreleri gevşetmeyi dene.' : 'Henüz açık ilan yok. Kullanmadığın bir eşya varsa ilk ilanı sen aç.',
+        any ? '<button class="btn" type="button" onclick="document.getElementById(\'filters\').reset()">Filtreleri temizle</button>' : '<a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
     more.hidden = list.length <= shown;
   };
   // Alt kategori seçilince ana kategoriyi de işaretle; ana kaldırılınca altları da kaldır
@@ -361,47 +413,107 @@ function toJpeg(img, max, maxBytes) {
   return out;
 }
 
+// Onay kutularının tamamı işaretlenmeden gönder düğmesi açılmaz
+function lockUntilConsents(form) {
+  const boxes = $$('[data-consents] input[type=checkbox]', form), btn = $('button[type=submit]', form);
+  if (!boxes.length || !btn) return () => true;
+  const sync = () => { const ok = boxes.every((b) => b.checked); btn.disabled = !ok; btn.title = ok ? '' : 'Önce tüm onay kutularını işaretle'; return ok; };
+  boxes.forEach((b) => b.addEventListener('change', sync)); sync();
+  return sync;
+}
+function fieldError(id, msg) {
+  const el = document.getElementById('e-' + id), input = document.getElementById('f-' + id);
+  if (el) { el.textContent = msg || ''; el.hidden = !msg; }
+  if (input) input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  return !msg;
+}
+// 24 saatte en fazla 3 ilan: sayaç users/{uid} üzerinde, kurallar ilanla birlikte doğrular
+function nextListingWindow(p) {
+  const start = p && p.lwStart && p.lwStart.toMillis ? p.lwStart.toMillis() : 0;
+  if (!start || Date.now() - start >= DAY_MS) return { reset: true, count: 0 };
+  return { reset: false, count: p.lwCount || 0, until: new Date(start + DAY_MS) };
+}
+
 async function pageGive() {
   const form = $('#give-form');
   if (!gate($('#gate'), 'İlan vermek')) return;
   form.hidden = false;
   if (currentProfile.city) form.city.value = currentProfile.city;
-  const photos = [];
-  const prev = $('#previews');
+  const win = nextListingWindow(currentProfile);
+  if (!win.reset && win.count >= MAX_DAILY_LISTINGS) {
+    $('#gate').innerHTML = `<div class="notice warn" role="status">24 saat içinde en fazla ${MAX_DAILY_LISTINGS} ilan açabilirsin. Yeni ilan hakkın ${esc(win.until.toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))} itibarıyla açılır.</div>`;
+    form.hidden = true; return;
+  }
+  const consentsOk = lockUntilConsents(form);
+  const photos = []; let coverIdx = 0;
+  const prev = $('#previews'), drop = $('#dropzone');
   const drawPrev = () => {
-    prev.innerHTML = photos.map((p, i) => `<figure><img src="${p.full}" alt=""><button type="button" data-rm="${i}" aria-label="Fotoğrafı kaldır">Kaldır</button></figure>`).join('');
-    $$('[data-rm]', prev).forEach((b) => { b.onclick = () => { photos.splice(+b.dataset.rm, 1); drawPrev(); }; });
+    if (coverIdx >= photos.length) coverIdx = 0;
+    prev.innerHTML = photos.map((p, i) => `<figure class="${i === coverIdx ? 'is-cover' : ''}"><img src="${p.full}" alt="Fotoğraf ${i + 1}">
+      ${i === coverIdx ? '<span class="cover-tag">Kapak</span>' : `<button type="button" class="ph-btn ph-cover" data-cover="${i}">Kapak yap</button>`}
+      <button type="button" class="ph-btn ph-rm" data-rm="${i}" aria-label="Fotoğraf ${i + 1}'i kaldır">✕</button></figure>`).join('');
+    $$('[data-rm]', prev).forEach((b) => { b.onclick = () => { const i = +b.dataset.rm; photos.splice(i, 1); if (coverIdx === i) coverIdx = 0; else if (coverIdx > i) coverIdx--; drawPrev(); }; });
+    $$('[data-cover]', prev).forEach((b) => { b.onclick = () => { coverIdx = +b.dataset.cover; drawPrev(); }; });
+    drop.classList.toggle('full', photos.length >= 4);
   };
-  $('#f-photos').onchange = async (ev) => {
-    for (const f of [...ev.target.files]) {
-      if (photos.length >= 4) { toast('En fazla 4 fotoğraf ekleyebilirsin.'); break; }
+  const addFiles = async (files) => {
+    for (const f of [...files]) {
+      if (photos.length >= 4) { toast('En fazla 4 fotoğraf ekleyebilirsin.', 'warn'); break; }
       if (!f.type.startsWith('image/')) continue;
       try {
         const img = await loadImage(f);
         photos.push({ full: toJpeg(img, 1280, 700000), cover: toJpeg(img, 520, 90000) });
-      } catch (e) { toast('Bu fotoğraf açılamadı: ' + f.name); }
+      } catch (e) { toast('Bu fotoğraf açılamadı: ' + f.name, 'err'); }
     }
-    ev.target.value = ''; drawPrev();
+    drawPrev();
+  };
+  $('#f-photos').onchange = async (ev) => { await addFiles(ev.target.files); ev.target.value = ''; };
+  ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+  // Yazarken yasaklı ifade uyarısı
+  const live = () => { const p = policyProblem(form.title.value, form.desc.value); fieldError('desc', p); return !p; };
+  form.title.addEventListener('input', live); form.desc.addEventListener('input', live);
+  const validate = () => {
+    let ok = true;
+    const title = form.title.value.trim(), desc = form.desc.value.trim();
+    ok = fieldError('title', title.length < 3 ? 'Başlık en az 3 karakter olmalı.' : '') && ok;
+    ok = fieldError('cat', form.category.value ? '' : 'Bir kategori seç.') && ok;
+    ok = fieldError('desc', desc.length < 10 ? 'Açıklama en az 10 karakter olmalı.' : policyProblem(title, desc)) && ok;
+    ok = fieldError('city', form.city.value ? '' : 'Şehir seç.') && ok;
+    ok = fieldError('district', form.district.value.trim() ? '' : 'İlçeyi yaz.') && ok;
+    ok = fieldError('delivery', $$('input[name=delivery]:checked', form).length ? '' : 'En az bir teslim şekli seç.') && ok;
+    return ok;
   };
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const err = $('#give-error'); err.hidden = true;
+    if (!consentsOk()) return showError(err, 'İlanı yayınlamak için üç onay kutusunu da işaretlemelisin.');
+    if (!validate()) { const bad = $('[aria-invalid=true]', form); if (bad) bad.focus(); return; }
     const delivery = $$('input[name=delivery]:checked', form).map((c) => c.value);
-    if (!delivery.length) return showError(err, 'En az bir teslim şekli seç.');
-    if (form.desc.value.trim().length < 10) return showError(err, 'Açıklama en az 10 karakter olmalı.');
     const btn = $('button[type=submit]', form); btn.disabled = true; btn.textContent = 'Yayınlanıyor…';
     try {
+      const w = nextListingWindow(currentProfile);
+      const ordered = photos.length ? [photos[coverIdx], ...photos.filter((_, i) => i !== coverIdx)] : [];
       const ref = doc(collection(db, 'listings'));
-      await setDoc(ref, {
+      const batch = writeBatch(db);
+      batch.set(ref, {
         title: form.title.value.trim(), category: form.category.value, condition: form.condition.value,
         desc: form.desc.value.trim(), city: form.city.value, district: form.district.value.trim(),
         delivery, priority: form.priority.value, ownerUid: currentUser.uid, ownerName: publicName(currentProfile),
-        cover: photos[0] ? photos[0].cover : '', photoCount: photos.length, status: 'acik', chosenUid: null,
+        cover: ordered[0] ? ordered[0].cover : '', photoCount: ordered.length, status: 'acik', chosenUid: null,
+        modStatus: 'active', consentAcceptedAt: serverTimestamp(), consentVersion: CONSENT_VERSION,
         createdAt: serverTimestamp()
       });
-      for (let i = 0; i < photos.length; i++) await setDoc(doc(db, 'listings', ref.id, 'photos', String(i)), { data: photos[i].full, ownerUid: currentUser.uid });
+      batch.update(doc(db, 'users', currentUser.uid), w.reset ? { lwStart: serverTimestamp(), lwCount: 1 } : { lwCount: increment(1) });
+      await batch.commit();
+      for (let i = 0; i < ordered.length; i++) await setDoc(doc(db, 'listings', ref.id, 'photos', String(i)), { data: ordered[i].full, ownerUid: currentUser.uid });
+      logTraffic('listing_create', ref.id);
       location.href = 'ilan.html?id=' + ref.id + '&yeni=1';
-    } catch (e) { btn.disabled = false; btn.textContent = 'İlanı yayınla'; showError(err, e); }
+    } catch (e) {
+      btn.disabled = false; btn.textContent = 'İlanı yayınla';
+      showError(err, e && e.code === 'permission-denied' ? 'İlan kaydedilemedi. Metinde yasaklı bir ifade olabilir ya da 24 saatlik ilan sınırına ulaşmış olabilirsin.' : e);
+    }
   };
 }
 
@@ -414,22 +526,28 @@ async function pageDetail() {
     const s = await getDoc(doc(db, 'listings', id));
     if (!s.exists()) { box.innerHTML = emptyBox('Bu ilan kaldırılmış ya da hiç yok.', '<a class="btn" href="ilanlar.html">İlanlara dön</a>'); return; }
     l = { id: s.id, ...s.data() };
-  } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); return; }
+  } catch (e) {
+    box.innerHTML = e && e.code === 'permission-denied' ? emptyBox('Bu ilan inceleme nedeniyle şu an yayında değil.', '<a class="btn" href="ilanlar.html">İlanlara dön</a>') : emptyBox(esc(errText(e)));
+    return;
+  }
   document.title = l.title + ' · Kime lazım?';
   $('#crumbs').innerHTML = `<a href="index.html">Ana sayfa</a> / ${catCrumbs(l.category)} / ${esc(l.title)}`;
   const isOwner = currentUser && currentUser.uid === l.ownerUid;
   let given = 0;
-  try { given = (await getDocs(query(collection(db, 'listings'), where('ownerUid', '==', l.ownerUid), where('status', '==', 'teslim')))).size; } catch (e) { /* */ }
+  try { given = (await getDocs(query(collection(db, 'listings'), where('ownerUid', '==', l.ownerUid), where('status', '==', 'teslim'), where('modStatus', '==', 'active')))).size; } catch (e) { /* */ }
+  // Eski ilanlarda moderasyon alanı yoksa sahibi açtığında 'active' olarak tamamlanır (kurallar yalnızca bunu izin verir)
+  if (isOwner && !l.modStatus) updateDoc(doc(db, 'listings', l.id), { modStatus: 'active' }).catch(() => {});
   box.innerHTML = `<div class="detail">
   <div class="detail-main"><div class="gallery"><div class="main" id="g-main">${l.cover ? `<img src="${esc(l.cover)}" alt="${esc(l.title)}">` : catIcon(l.category)}</div><div class="thumbs" id="g-thumbs"></div></div>
   <div class="panel desc" style="margin-top:20px"><h2>Açıklama</h2><p style="white-space:pre-wrap">${esc(l.desc)}</p></div></div>
   <div class="detail-side">
-  ${params.get('yeni') && isOwner ? '<div class="form-ok" style="margin-bottom:16px">İlanın yayında. Gelen talepleri bu sayfada ve Hesabım sayfanda göreceksin.</div>' : ''}
+  ${isOwner && !isLive(l) ? `<div class="notice warn" role="status" style="margin-bottom:16px"><strong>${esc(MOD_LABEL[l.modStatus] || 'Yayında değil')}.</strong> Bu ilan şu an herkese açık listelerde görünmüyor.${l.moderationReason ? ' Gerekçe: ' + esc(l.moderationReason) + '.' : ''} Bir hata olduğunu düşünüyorsan <a href="iletisim.html">bize yaz</a>.</div>` : ''}
+  ${params.get('yeni') && isOwner && isLive(l) ? '<div class="form-ok" role="status" style="margin-bottom:16px">İlanın yayında. Gelen talepleri bu sayfada ve Profilim sayfanda göreceksin.</div>' : ''}
   <div class="panel"><h1 style="font-size:1.6rem">${esc(l.title)}</h1>
   <dl class="facts"><dt>Durum</dt><dd>${esc(STATUS[l.status])}</dd><dt>Eşyanın durumu</dt><dd>${esc(l.condition)}</dd><dt>Konum</dt><dd>${esc(l.city)}, ${esc(l.district)}</dd><dt>Teslim</dt><dd>${esc((l.delivery || []).join(', '))}</dd><dt>Öncelik</dt><dd>${esc(l.priority)}</dd><dt>İlan tarihi</dt><dd>${esc(fmtDate(l.createdAt))}</dd></dl>${isOwner ? '' : '<div id="fav-slot" style="margin-top:14px"></div>'}</div>
   <div class="panel"><div class="giver"><div class="avatar" id="giver-av">${esc(initials(l.ownerName))}</div><div><strong>${esc(l.ownerName)}</strong><div class="verified">E-postası doğrulanmış üye</div><div class="muted small">${given ? given + ' eşyayı teslim etti' : 'Kime lazım? üyesi'}</div></div></div></div>
   <div id="action"></div>
-  <div class="notice">Eşya için ödeme, kapora ya da kargo dışında bir ücret isteyen olursa <button class="link-btn" type="button" id="report-open">bu ilanı bildir</button>.</div>
+  ${isOwner ? '' : '<div class="notice">Eşya için ödeme, kapora, IBAN ya da kargo parası isteyen olursa <button class="link-btn" type="button" id="report-open">bu ilanı bildir</button>.</div>'}
   <div id="report-box"></div>
   </div></div>`;
   // fotoğraflar
@@ -446,7 +564,7 @@ async function pageDetail() {
   }
   fillAvatar($('#giver-av'), l.ownerUid, l.ownerName);
   if (params.get('yeni')) history.replaceState(null, '', 'ilan.html?id=' + encodeURIComponent(id));
-  $('#report-open').onclick = () => reportForm(l);
+  if ($('#report-open')) $('#report-open').onclick = () => reportForm(l);
   countView(l);
   if (!isOwner && l.status === 'acik') favButton(l, $('#fav-slot'));
   else if ($('#fav-slot')) $('#fav-slot').remove();
@@ -468,7 +586,7 @@ async function requesterPanel(l, action) {
     const [label, cls] = REQ_STATUS[mine.status] || ['', ''];
     action.innerHTML = `<div class="panel"><h3>Talebin</h3><p><span class="badge ${cls}">${label}</span></p><p class="muted small" style="white-space:pre-wrap">${esc(mine.note)}</p>${mine.status === 'bekliyor' ? '<button class="btn btn-sm btn-danger" type="button" id="withdraw">Talebimi geri çek</button>' : ''}</div><div id="chat-box"></div>`;
     if ($('#withdraw')) $('#withdraw').onclick = async () => { if (!confirm('Talebini geri çekmek istiyor musun?')) return; try { await deleteDoc(doc(db, 'requests', rid)); location.reload(); } catch (e) { toast(errText(e)); } };
-    if (mine.status === 'secildi') chat(`${l.id}_${currentUser.uid}`, $('#chat-box'), 'Eşya sana verildi. Teslim yerini ve zamanını buradan konuş.');
+    if (mine.status === 'secildi') chatPanel(`${l.id}_${currentUser.uid}`, $('#chat-box'), l);
     return;
   }
   if (l.status !== 'acik') { action.innerHTML = `<div class="panel"><h3>Bu eşya verildi</h3><p class="muted">Benzer eşyalara ${catLink(l.category, subCat(l.category) || mainCat(l.category))} kategorisinden bakabilirsin.</p></div>`; return; }
@@ -522,7 +640,7 @@ async function ownerPanel(l, action) {
   <div id="chat-box"></div>
   <div class="panel"><h3>Talepler (${reqs.length})</h3>${list}</div>`;
   $$('[data-uid]', action).forEach((el) => fillAvatar(el, el.dataset.uid, el.dataset.name));
-  if (chosen && l.status !== 'acik') chat(`${l.id}_${chosen.requesterUid}`, $('#chat-box'), `${chosen.requesterName} ile yazışma`);
+  if (chosen && l.status !== 'acik') chatPanel(`${l.id}_${chosen.requesterUid}`, $('#chat-box'), l);
   $$('[data-choose]', action).forEach((b) => {
     b.onclick = async () => {
       const r = reqs.find((x) => x.id === b.dataset.choose);
@@ -562,54 +680,167 @@ async function deleteListing(l, reqs) {
   await batch.commit();
 }
 
-function chat(chatId, box, title) {
-  if (chat._unsub) { chat._unsub(); chat._unsub = null; }
-  box.innerHTML = `<div class="panel"><h3>Mesajlar</h3><p class="muted small">${esc(title)}. Adres ve telefon gibi bilgileri yalnızca burada paylaş.</p><div class="chat"><div class="chat-log" id="chat-log"><p class="muted small">Henüz mesaj yok.</p></div><form id="chat-form"><textarea maxlength="2000" placeholder="Mesajını yaz" aria-label="Mesaj" required></textarea><button class="btn btn-primary" type="submit">Gönder</button></form></div></div>`;
-  const log = $('#chat-log');
-  const markRead = () => updateDoc(doc(db, 'chats', chatId), { ['readAt.' + currentUser.uid]: serverTimestamp() }).catch(() => {});
-  markRead();
-  // Sohbet açıkken gelen her yeni mesaj okunmuş sayılır (özet güncellemesi mesajdan sonra gelse bile)
-  const unDoc = onSnapshot(doc(db, 'chats', chatId), (d) => { if (d.exists() && !d.metadata.hasPendingWrites && isUnread(d.data({ serverTimestamps: 'estimate' }))) markRead(); }, () => {});
-  const unMsgs = onSnapshot(query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'), limit(500)), (s) => {
-    if (!s.size) return;
-    log.innerHTML = s.docs.map((d) => { const m = d.data(); return `<div class="msg ${m.uid === currentUser.uid ? 'me' : ''}">${esc(m.text)}<small>${esc(fmtTime(m.createdAt))}</small></div>`; }).join('');
-    log.scrollTop = log.scrollHeight;
-  }, (e) => { log.innerHTML = `<p class="muted small">${esc(errText(e))}</p>`; });
-  chat._unsub = () => { unDoc(); unMsgs(); };
-  const f = $('#chat-form');
-  f.onsubmit = async (ev) => {
-    ev.preventDefault(); const t = $('textarea', f); const text = t.value.trim(); if (!text) return;
-    t.value = '';
-    try {
-      await addDoc(collection(db, 'chats', chatId, 'messages'), { uid: currentUser.uid, text, createdAt: serverTimestamp() });
-      updateDoc(doc(db, 'chats', chatId), { lastAt: serverTimestamp(), lastText: text.slice(0, 140), lastBy: currentUser.uid, ['readAt.' + currentUser.uid]: serverTimestamp() }).catch(() => {});
-    } catch (e) { t.value = text; toast(errText(e)); }
+// ---------- mesajlaşma
+const SAFETY_TEXT = 'Güvenlik uyarısı: IBAN, kargo parası, kapora veya kapıda ödeme isteyenlere itibar etmeyin; elden teslimde kalabalık yerleri tercih edin.';
+const LISTING_BADGE = (l) => !l ? ['Gizlendi', 'muted'] : !isLive(l) ? ['Gizlendi', 'muted'] : l.status === 'teslim' ? ['Teslim edildi', 'done'] : ['Aktif', 'ok'];
+const dayKey = (d) => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+function dayLabel(d) {
+  const now = new Date(), y = new Date(now.getTime() - DAY_MS);
+  if (dayKey(d) === dayKey(now)) return 'Bugün';
+  if (dayKey(d) === dayKey(y)) return 'Dün';
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+}
+const hhmm = (d) => d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const tsMs = (t) => (t && t.toMillis ? t.toMillis() : 0);
+let _chatUnsub = null;
+function stopChat() { if (_chatUnsub) { _chatUnsub(); _chatUnsub = null; } }
+
+// Tek bir konuşmayı çizer: bağlam çubuğu, güvenlik şeridi, mesaj akışı ve yazma çubuğu.
+// opts.onBack verilirse mobilde "← Geri" düğmesi görünür.
+async function chatView(cid, box, opts = {}) {
+  stopChat();
+  let c;
+  try { const s = await getDoc(doc(db, 'chats', cid)); if (!s.exists()) { box.innerHTML = emptyBox('Yazışma bulunamadı.'); return; } c = { id: cid, ...s.data() }; } catch (e) { box.innerHTML = emptyBox(esc(errText(e))); return; }
+  const me = currentUser.uid, mineOwner = c.ownerUid === me;
+  const other = mineOwner ? { uid: c.requesterUid, name: c.requesterName } : { uid: c.ownerUid, name: c.ownerName };
+  let listing = opts.listing || null;
+  if (!listing) { try { const s = await getDoc(doc(db, 'listings', c.listingId)); listing = s.exists() ? { id: s.id, ...s.data() } : null; } catch (e) { listing = null; } }
+  const [badge, bcls] = LISTING_BADGE(listing);
+  let iBlocked = false;
+  try { iBlocked = (await getDoc(doc(db, 'users', me, 'blocked', other.uid))).exists(); } catch (e) { /* */ }
+  const thumb = listing && listing.cover ? `<img src="${esc(listing.cover)}" alt="">` : (listing ? catIcon(listing.category) : '');
+  box.innerHTML = `<div class="conv">
+  <header class="conv-bar">
+    ${opts.onBack ? '<button class="btn btn-quiet conv-back" type="button" aria-label="Konuşma listesine dön">← Geri</button>' : ''}
+    <span class="avatar" id="cv-av">${esc(initials(other.name))}</span>
+    <div class="conv-who"><strong>${esc(other.name)}</strong><span class="muted small">${mineOwner ? 'Eşyanı verdiğin kişi' : 'Eşyayı veren kişi'}</span></div>
+    <a class="item-chip" href="ilan.html?id=${encodeURIComponent(c.listingId)}"><span class="item-thumb">${thumb}</span><span class="item-tx"><span class="item-title">${esc(c.listingTitle)}</span><span class="pill ${bcls}">${badge}</span></span></a>
+    <div class="conv-actions"><button class="btn btn-sm btn-quiet" type="button" data-report>Şikâyet et</button><button class="btn btn-sm btn-quiet danger" type="button" data-block>${iBlocked ? 'Engeli kaldır' : 'Engelle'}</button></div>
+  </header>
+  <p class="safety" role="note">${SAFETY_TEXT}</p>
+  <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Mesajlar"><p class="muted small center">Mesajlar yükleniyor…</p></div>
+  <form class="composer" id="chat-form">
+    <p class="composer-warn" role="alert" hidden></p>
+    <div class="composer-row"><textarea rows="1" maxlength="2000" placeholder="${iBlocked ? 'Bu kişiyi engelledin' : 'Mesajını yaz'}" aria-label="Mesaj" ${iBlocked ? 'disabled' : ''}></textarea><button class="btn btn-primary" type="submit" ${iBlocked ? 'disabled' : ''}>Gönder</button></div>
+    <p class="composer-hint muted">Enter ile gönder, Shift+Enter ile alt satır.</p>
+  </form></div>`;
+  fillAvatar($('#cv-av', box), other.uid, other.name);
+  if (opts.onBack) $('.conv-back', box).onclick = opts.onBack;
+  $('[data-report]', box).onclick = () => chatReport(c, other, box);
+  $('[data-block]', box).onclick = async () => {
+    const ref = doc(db, 'users', me, 'blocked', other.uid);
+    if (!iBlocked && !confirm(`${other.name} kişisini engellemek istiyor musun? Engellediğinde ikiniz de bu yazışmaya mesaj gönderemezsiniz.`)) return;
+    try { if (iBlocked) await deleteDoc(ref); else await setDoc(ref, { createdAt: serverTimestamp(), chatId: cid }); toast(iBlocked ? 'Engel kaldırıldı.' : 'Kişi engellendi.', 'ok'); chatView(cid, box, opts); } catch (e) { toast(errText(e), 'err'); }
   };
-  $('textarea', f).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
+  const log = $('#chat-log', box), form = $('#chat-form', box), ta = $('textarea', form), warn = $('.composer-warn', form);
+  let otherRead = 0, msgs = [];
+  const draw = () => {
+    if (!msgs.length) { log.innerHTML = '<p class="muted small center">Henüz mesaj yok. Teslim yerini ve zamanını buradan konuşabilirsiniz.</p>'; return; }
+    let last = '', html = '';
+    for (const m of msgs) {
+      const d = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate() : new Date();
+      const k = dayKey(d);
+      if (k !== last) { html += `<div class="day-sep"><span>${esc(dayLabel(d))}</span></div>`; last = k; }
+      const mine = m.uid === me;
+      const read = mine && otherRead && tsMs(m.createdAt) && tsMs(m.createdAt) <= otherRead;
+      html += `<div class="bubble ${mine ? 'out' : 'in'}"><span class="b-text">${esc(m.text)}</span><span class="b-meta">${esc(hhmm(d))}${mine ? `<span class="tick${read ? ' read' : ''}" aria-label="${read ? 'Okundu' : 'Gönderildi'}">${read ? '✓✓' : '✓'}</span>` : ''}</span></div>`;
+    }
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    log.innerHTML = html;
+    if (atBottom || !log.dataset.init) { log.scrollTop = log.scrollHeight; log.dataset.init = '1'; }
+  };
+  const markRead = () => updateDoc(doc(db, 'chats', cid), { ['readAt.' + me]: serverTimestamp() }).catch(() => {});
+  markRead();
+  const unDoc = onSnapshot(doc(db, 'chats', cid), (d) => {
+    if (!d.exists()) return;
+    const data = d.data({ serverTimestamps: 'estimate' });
+    otherRead = tsMs(data.readAt && data.readAt[other.uid]);
+    if (!d.metadata.hasPendingWrites && isUnread(data)) markRead();
+    draw();
+  }, () => {});
+  const unMsgs = onSnapshot(query(collection(db, 'chats', cid, 'messages'), orderBy('createdAt', 'asc'), limit(500)), (s) => {
+    msgs = s.docs.map((d) => d.data({ serverTimestamps: 'estimate' })); draw();
+  }, (e) => { log.innerHTML = `<p class="muted small">${esc(errText(e))}</p>`; });
+  _chatUnsub = () => { unDoc(); unMsgs(); };
+  // otomatik büyüyen yazma alanı (en fazla 4 satır)
+  const grow = () => { ta.style.height = 'auto'; const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24; const pad = 22; ta.style.height = Math.min(ta.scrollHeight, lh * 4 + pad) + 'px'; };
+  ta.addEventListener('input', () => { grow(); const p = policyProblem(ta.value); warn.textContent = p; warn.hidden = !p; });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+  form.onsubmit = async (ev) => {
+    ev.preventDefault(); const text = ta.value.trim(); if (!text) return;
+    const p = policyProblem(text); if (p) { warn.textContent = p; warn.hidden = false; return; }
+    ta.value = ''; grow();
+    try {
+      const ref = await addDoc(collection(db, 'chats', cid, 'messages'), { uid: me, text, createdAt: serverTimestamp() });
+      updateDoc(doc(db, 'chats', cid), { lastAt: serverTimestamp(), lastText: text.slice(0, 140), lastBy: me, ['readAt.' + me]: serverTimestamp() }).catch(() => {});
+      logTraffic('message_send', cid + '/' + ref.id);
+    } catch (e) {
+      ta.value = text; grow();
+      toast(e && e.code === 'permission-denied' ? 'Mesaj gönderilemedi. Bu yazışma engellenmiş olabilir ya da mesajda izin verilmeyen bir ifade var.' : errText(e), 'err');
+    }
+  };
+}
+// İlan sayfasındaki küçük sohbet kutusu
+function chatPanel(cid, box, listing) {
+  box.innerHTML = '<div class="panel chat-panel"><div class="chat-slot"></div><p class="small" style="margin:10px 0 0"><a href="mesajlar.html?c=' + encodeURIComponent(cid) + '">Mesajlar sayfasında aç</a></p></div>';
+  chatView(cid, $('.chat-slot', box), { listing });
+}
+function chatReport(c, other, box) {
+  const old = $('.conv-report', box); if (old) { old.remove(); return; }
+  const f = document.createElement('form'); f.className = 'conv-report';
+  f.innerHTML = `<label for="cr-why">${esc(other.name)} kişisini neden bildiriyorsun?</label><div class="composer-row"><select id="cr-why"><option>Para, IBAN, kapora ya da kargo parası istedi</option><option>Eşyayı satmaya çalışıyor</option><option>Taciz ya da hakaret</option><option>Dolandırıcılık şüphesi</option><option>Diğer</option></select><button class="btn btn-primary btn-sm" type="submit">Bildir</button><button class="btn btn-sm" type="button" data-x>Vazgeç</button></div>`;
+  $('.safety', box).after(f);
+  $('[data-x]', f).onclick = () => f.remove();
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const rid = `chat_${c.id}_${currentUser.uid}`;
+    try {
+      await setDoc(doc(db, 'reports', rid), { kind: 'chat', chatId: c.id, listingId: c.listingId, listingTitle: c.listingTitle, reportedUid: other.uid, reason: $('#cr-why', f).value, note: '', reporterUid: currentUser.uid, createdAt: serverTimestamp() });
+      logTraffic('report_create', rid);
+      f.innerHTML = '<p class="form-ok" role="status">Bildirimin alındı. En geç 24 saat içinde inceleyeceğiz.</p>';
+    } catch (e) { f.innerHTML = `<p class="form-error" role="alert">${e && e.code === 'permission-denied' ? 'Bu yazışmayı daha önce bildirdin.' : esc(errText(e))}</p>`; }
+  };
 }
 
+// İlan şikâyeti: listings/{id}/reports/{uid} — aynı kişi aynı ilanı bir kez bildirebilir
 function reportForm(l) {
   const box = $('#report-box');
-  if (!currentUser) { box.innerHTML = `<div class="panel"><p class="muted small">Bildirmek için <a href="giris.html?next=${encodeURIComponent('ilan.html?id=' + l.id)}">giriş yap</a> ya da <a href="iletisim.html?konu=sikayet">iletişim formunu</a> kullan.</p></div>`; return; }
-  box.innerHTML = `<form class="panel" id="rep"><h3>Bu ilanı bildir</h3><div class="field"><label for="rep-why">Ne oldu?</label><select id="rep-why"><option>Para, kapora ya da hediye istendi</option><option>Eşya satışa çıkarılmış</option><option>Yasak ya da tehlikeli ürün</option><option>Yanıltıcı ilan</option><option>Diğer</option></select></div><div class="field"><label for="rep-note">Açıklama</label><textarea id="rep-note" maxlength="1000"></textarea></div><button class="btn btn-primary" type="submit">Bildir</button></form>`;
+  if (!currentUser) { box.innerHTML = `<div class="panel"><p class="muted small">Bildirmek için <a href="giris.html?next=${encodeURIComponent('ilan.html?id=' + l.id)}">giriş yap</a> ya da <a href="iletisim.html?konu=5651">iletişim formunu</a> kullan.</p></div>`; return; }
+  box.innerHTML = `<form class="panel" id="rep"><h3>Bu ilanı bildir</h3><div class="field"><label for="rep-why">Ne oldu?</label><select id="rep-why"><option>Para, IBAN, kapora ya da kargo parası istendi</option><option>Eşya satışa çıkarılmış</option><option>Yasak ya da tehlikeli ürün</option><option>Hukuka aykırı içerik (5651)</option><option>Yanıltıcı ilan</option><option>Diğer</option></select></div><div class="field"><label for="rep-note">Açıklama</label><textarea id="rep-note" maxlength="1000"></textarea></div><button class="btn btn-primary" type="submit">Bildir</button></form>`;
   $('#rep').onsubmit = async (ev) => {
     ev.preventDefault();
-    try { await addDoc(collection(db, 'reports'), { listingId: l.id, listingTitle: l.title, ownerUid: l.ownerUid, reason: $('#rep-why').value, note: $('#rep-note').value.trim(), reporterUid: currentUser.uid, createdAt: serverTimestamp() }); box.innerHTML = '<div class="form-ok">Bildirimin alındı, teşekkürler. İnceleyeceğiz.</div>'; } catch (e) { toast(errText(e)); }
+    try {
+      await setDoc(doc(db, 'listings', l.id, 'reports', currentUser.uid), { listingId: l.id, listingTitle: l.title, ownerUid: l.ownerUid, reason: $('#rep-why').value, note: $('#rep-note').value.trim(), reporterUid: currentUser.uid, createdAt: serverTimestamp() });
+      logTraffic('report_create', l.id);
+      box.innerHTML = '<div class="form-ok" role="status">Bildirimin alındı, teşekkürler. En geç 24 saat içinde inceleyeceğiz.</div>';
+    } catch (e) { box.innerHTML = `<div class="form-error" role="alert">${e && e.code === 'permission-denied' ? 'Bu ilanı daha önce bildirdin. Bildirimin inceleniyor.' : esc(errText(e))}</div>`; }
   };
 }
 
 // ---------- giriş / üyelik
-async function afterLogin() {
+async function afterLogin(action) {
+  if (action) logTraffic(action);
   const s = await getDoc(doc(db, 'users', auth.currentUser.uid));
   const next = safeNext('hesabim.html');
   location.href = s.exists() ? next : 'hesabim.html?next=' + encodeURIComponent(next);
 }
 async function pageAuth() {
   if (currentUser) return afterLogin();
+  // Giriş yap | Üye ol sekmeleri
+  const tabs = $$('.tab'), panels = { 't-giris': $('#p-giris'), 't-uye': $('#uye') };
+  const pick = (id, focus) => {
+    tabs.forEach((t) => { const on = t.id === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; panels[t.id].hidden = !on; if (on && focus) t.focus(); });
+  };
+  tabs.forEach((t, i) => {
+    t.onclick = () => { pick(t.id); history.replaceState(null, '', location.search + (t.id === 't-uye' ? '#uye' : '')); };
+    t.onkeydown = (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pick(tabs[(i + 1) % tabs.length].id, true); } };
+  });
+  if (location.hash === '#uye') pick('t-uye');
+  const signupConsents = lockUntilConsents($('#signup-form'));
   $$('[data-google]').forEach((b) => {
     b.onclick = async () => {
       const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
-      try { await signInWithPopup(auth, p); await afterLogin(); } catch (e) {
+      try { await signInWithPopup(auth, p); await afterLogin('login'); } catch (e) {
         if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') return signInWithRedirect(auth, p);
         if (e.code !== 'auth/cancelled-popup-request') toast(errText(e));
       }
@@ -617,7 +848,7 @@ async function pageAuth() {
   });
   $('#login-form').onsubmit = async (ev) => {
     ev.preventDefault(); const err = $('#login-error'); err.hidden = true;
-    try { await signInWithEmailAndPassword(auth, $('#l-email').value.trim(), $('#l-pass').value); await afterLogin(); } catch (e) { showError(err, e); }
+    try { await signInWithEmailAndPassword(auth, $('#l-email').value.trim(), $('#l-pass').value); await afterLogin('login'); } catch (e) { showError(err, e); }
   };
   $('#forgot').onclick = async (ev) => {
     ev.preventDefault(); const em = $('#l-email').value.trim(); const err = $('#login-error');
@@ -626,12 +857,14 @@ async function pageAuth() {
   };
   $('#signup-form').onsubmit = async (ev) => {
     ev.preventDefault(); const err = $('#signup-error'); err.hidden = true;
+    if (!signupConsents()) return showError(err, 'Üye olmak için üç onay kutusunu da işaretlemelisin.');
     const btn = $('#signup-form button[type=submit]'); btn.disabled = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, $('#s-email').value.trim(), $('#s-pass').value);
-      const prof = { name: $('#s-name').value.trim(), surname: $('#s-surname').value.trim(), city: $('#s-city').value, consentAt: serverTimestamp(), createdAt: serverTimestamp() };
+      const prof = { name: $('#s-name').value.trim(), surname: $('#s-surname').value.trim(), city: $('#s-city').value, consentAt: serverTimestamp(), consentAcceptedAt: serverTimestamp(), consentVersion: CONSENT_VERSION, createdAt: serverTimestamp() };
       await setDoc(doc(db, 'users', cred.user.uid), prof);
       await updateProfile(cred.user, { displayName: `${prof.name} ${prof.surname}` });
+      logTraffic('signup');
       await sendEmailVerification(cred.user, { url: location.origin + '/' + safeNext('hesabim.html') });
       const nx = params.get('next'); location.href = 'hesabim.html?yeni=1' + (nx ? '&next=' + encodeURIComponent(safeNext('hesabim.html')) : '');
     } catch (e) { btn.disabled = false; showError(err, e); }
@@ -643,14 +876,19 @@ async function pageAccount() {
   const box = $('#account');
   if (!currentUser) return goLogin();
   const tpl = $('#profile-tpl').content.cloneNode(true);
-  box.innerHTML = '';
+  box.innerHTML = ''; box.removeAttribute('aria-busy');
   const intro = document.createElement('div'); intro.className = 'wide'; box.appendChild(intro);
   if (!currentUser.emailVerified) gate(intro, '');
   else if (params.get('yeni') || params.get('next')) intro.innerHTML = '<div class="form-ok">Hoş geldin! Üyeliğin hazır.' + (params.get('next') && currentProfile ? ` <a href="${esc(safeNext('hesabim.html'))}">Kaldığın yere dön</a>` : '') + '</div>';
   const pf = document.createElement('div'); pf.appendChild(tpl); box.appendChild(pf);
   const f = $('#profile-form', pf);
   const first = !currentProfile;
-  if (!first) { $$('[data-first]', f).forEach((e) => e.remove()); $('#p-name', f).value = currentProfile.name; $('#p-surname', f).value = currentProfile.surname; $('#p-city', f).value = currentProfile.city || ''; }
+  // Onay kutuları: ilk profilde ve eski sürüm onayı olan hesaplarda zorunlu
+  const needConsent = first || currentProfile.consentVersion !== CONSENT_VERSION;
+  if (!first && needConsent) { $$('[data-first]', f).forEach((e) => { if (!e.querySelector('[data-consents]')) e.remove(); }); intro.insertAdjacentHTML('beforeend', '<div class="notice" style="margin-top:12px">Kullanım koşullarımız güncellendi. Devam etmek için aşağıdaki onayları işaretleyip kaydet.</div>'); }
+  if (!needConsent) $$('[data-first]', f).forEach((e) => e.remove());
+  const profileConsents = lockUntilConsents(f);
+  if (!first) { $('#p-name', f).value = currentProfile.name; $('#p-surname', f).value = currentProfile.surname; $('#p-city', f).value = currentProfile.city || ''; }
   else {
     const dn = (currentUser.displayName || '').trim().split(/\s+/);
     if (dn.length > 1) { $('#p-surname', f).value = dn.pop(); $('#p-name', f).value = dn.join(' '); } else $('#p-name', f).value = dn[0] || '';
@@ -677,15 +915,18 @@ async function pageAccount() {
   rm.onclick = () => { photo = ''; photoChanged = true; drawAv(); };
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const err = $('#profile-error'); err.hidden = true;
+    if (needConsent && !profileConsents()) return showError(err, 'Devam etmek için üç onay kutusunu da işaretlemelisin.');
     const data = { name: $('#p-name', f).value.trim(), surname: $('#p-surname', f).value.trim(), city: $('#p-city', f).value };
+    const consent = needConsent ? { consentAcceptedAt: serverTimestamp(), consentVersion: CONSENT_VERSION } : {};
     try {
-      if (first) await setDoc(doc(db, 'users', currentUser.uid), { ...data, consentAt: serverTimestamp(), createdAt: serverTimestamp() });
-      else await updateDoc(doc(db, 'users', currentUser.uid), data);
+      if (first) await setDoc(doc(db, 'users', currentUser.uid), { ...data, ...consent, consentAt: serverTimestamp(), createdAt: serverTimestamp() });
+      else await updateDoc(doc(db, 'users', currentUser.uid), { ...data, ...consent });
+      if (first) logTraffic('signup');
       await updateProfile(currentUser, { displayName: `${data.name} ${data.surname}` });
-      currentProfile = { ...(currentProfile || {}), ...data };
+      currentProfile = { ...(currentProfile || {}), ...data, ...(needConsent ? { consentVersion: CONSENT_VERSION } : {}) };
       await savePublicProfile(photo);
       if ($('#hdr-av')) $('#hdr-av').innerHTML = photo ? `<img src="${esc(photo)}" alt="">` : esc(initials(publicName(currentProfile)));
-      if (first) { location.href = safeNext('hesabim.html'); return; }
+      if (first || needConsent && params.get('next')) { location.href = safeNext('hesabim.html'); return; }
       toast('Bilgilerin kaydedildi.');
     } catch (e) { showError(err, e); }
   };
@@ -718,9 +959,11 @@ async function pageAccount() {
   ]);
   const byNew = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
   mine.sort(byNew); myReqs.sort(byNew);
+  // Moderasyon alanı olmayan eski ilanları 'active' olarak tamamla
+  mine.filter((l) => !l.modStatus).forEach((l) => updateDoc(doc(db, 'listings', l.id), { modStatus: 'active' }).catch(() => {}));
   sec('İlanlarım', mine.length ? `<ul class="mini-list">${mine.map((l) => {
     const n = incoming.filter((r) => r.listingId === l.id).length, w = incoming.filter((r) => r.listingId === l.id && r.status === 'bekliyor').length;
-    return `<li>${l.cover ? `<img src="${esc(l.cover)}" alt="">` : '<span class="ph"></span>'}<div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(l.id)}">${esc(l.title)}</a><div class="muted small">${esc(STATUS[l.status])} · ${n} talep${w && l.status === 'acik' ? `, <strong>${w} yanıt bekliyor</strong>` : ''}</div><div class="owner-stats sm">${statLine(l)}</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(l.id)}">Aç</a></li>`;
+    return `<li>${l.cover ? `<img src="${esc(l.cover)}" alt="">` : '<span class="ph"></span>'}<div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(l.id)}">${esc(l.title)}</a><div class="muted small">${isLive(l) ? esc(STATUS[l.status]) : `<span class="pill muted">${esc(MOD_LABEL[l.modStatus] || 'Yayında değil')}</span>`} · ${n} talep${w && l.status === 'acik' ? `, <strong>${w} yanıt bekliyor</strong>` : ''}</div><div class="owner-stats sm">${statLine(l)}</div></div><a class="btn btn-sm" href="ilan.html?id=${encodeURIComponent(l.id)}">Aç</a></li>`;
   }).join('')}</ul>` : '<p class="muted">Henüz ilan vermedin.</p><a class="btn btn-primary" href="ilan-ver.html">Eşya ver</a>');
   sec('Taleplerim', myReqs.length ? `<ul class="mini-list">${myReqs.map((r) => { const [label, cls] = REQ_STATUS[r.status] || ['', '']; return `<li><div class="grow"><a class="title" href="ilan.html?id=${encodeURIComponent(r.listingId)}">${esc(r.listingTitle)}</a><div class="muted small">${esc(timeAgo(r.createdAt))}</div></div><span class="badge ${cls}">${label}</span></li>`; }).join('')}</ul>` : '<p class="muted">Henüz bir eşya istemedin.</p><a class="btn" href="ilanlar.html">İlanlara bak</a>');
   favs.sort(byNew);
@@ -735,44 +978,47 @@ async function pageAccount() {
 async function pageMessages() {
   const box = $('#inbox');
   if (!currentUser) return goLogin();
-  let chats = [];
-  const render = async () => {
-    chats.sort((a, b) => (b.lastAt?.seconds || 0) - (a.lastAt?.seconds || 0));
+  box.removeAttribute('aria-busy');
+  let chats = [], filter = '', selected = params.get('c');
+  box.innerHTML = `<aside class="inbox-list" aria-label="Konuşmalar"><div class="inbox-search"><input type="search" placeholder="Kişi ya da eşya ara" aria-label="Konuşmalarda ara"></div><ul class="threads"></ul></aside><section class="inbox-main" aria-label="Seçili konuşma"></section>`;
+  const list = $('.threads', box), main = $('.inbox-main', box);
+  $('.inbox-search input', box).addEventListener('input', (e) => { filter = trLower(e.target.value.trim()); drawList(); });
+  const otherOf = (c) => (c.ownerUid === currentUser.uid ? { uid: c.requesterUid, name: c.requesterName } : { uid: c.ownerUid, name: c.ownerName });
+  const back = () => { selected = null; history.replaceState(null, '', 'mesajlar.html'); box.classList.remove('has-sel'); document.documentElement.classList.remove('no-scroll'); stopChat(); main.innerHTML = ''; drawList(); };
+  const open = (id) => {
+    selected = id; history.replaceState(null, '', 'mesajlar.html?c=' + encodeURIComponent(id));
+    box.classList.add('has-sel'); if (window.innerWidth <= 900) document.documentElement.classList.add('no-scroll');
+    drawList(); chatView(id, main, { onBack: back });
+  };
+  function drawList() {
+    chats.sort((a, b) => tsMs(b.lastAt) - tsMs(a.lastAt));
+    const shown = chats.filter((c) => !filter || trLower(otherOf(c).name + ' ' + c.listingTitle).includes(filter));
+    list.innerHTML = shown.length ? shown.map((c) => {
+      const o = otherOf(c);
+      return `<li><a class="thread${c.id === selected ? ' on' : ''}${isUnread(c) && c.id !== selected ? ' unread' : ''}" href="mesajlar.html?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}"${c.id === selected ? ' aria-current="true"' : ''}>
+        <span class="avatar" data-uid="${esc(o.uid)}" data-name="${esc(o.name)}">${esc(initials(o.name))}</span>
+        <span class="t-body"><span class="t-top"><strong>${esc(o.name)}</strong><small>${esc(timeAgo(c.lastAt))}</small></span>
+        <span class="t-item">${esc(c.listingTitle)}</span>
+        <span class="t-last">${c.lastBy === currentUser.uid ? 'Sen: ' : ''}${esc(c.lastText || '')}</span></span></a></li>`;
+    }).join('') : `<li class="muted small t-empty">${filter ? 'Aramana uyan konuşma yok.' : ''}</li>`;
+    $$('[data-uid]', list).forEach((el) => fillAvatar(el, el.dataset.uid, el.dataset.name));
+    $$('.thread', list).forEach((a) => { a.onclick = (ev) => { ev.preventDefault(); if (a.dataset.id !== selected || !main.innerHTML) open(a.dataset.id); }; });
+  }
+  let first = true;
+  onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid)), (s) => {
+    chats = s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
     if (!chats.length) {
-      box.innerHTML = '<div class="empty"><p>Henüz bir yazışman yok. Bir eşyayı birine verdiğinde ya da sana bir eşya verildiğinde yazışma burada açılır.</p><a class="btn" href="ilanlar.html">İlanlara bak</a></div>';
+      box.classList.add('is-empty');
+      box.innerHTML = '<div class="empty"><p><strong>Henüz bir yazışman yok.</strong><br>Bir eşyayı birine verdiğinde ya da sana bir eşya verildiğinde yazışma burada açılır.</p><a class="btn btn-primary" href="ilanlar.html">İlanlara bak</a></div>';
       return;
     }
-    const sel = params.get('c') && chats.find((c) => c.id === params.get('c')) ? params.get('c') : (window.innerWidth > 900 ? chats[0].id : null);
-    box.classList.toggle('has-sel', !!sel);
-    box.innerHTML = `<ul class="threads">${chats.map((c) => {
-      const other = c.ownerUid === currentUser.uid ? { uid: c.requesterUid, name: c.requesterName } : { uid: c.ownerUid, name: c.ownerName };
-      const role = c.ownerUid === currentUser.uid ? 'Verdiğin eşya' : 'Sana verilen eşya';
-      return `<li><a class="thread${c.id === sel ? ' on' : ''}${isUnread(c) ? ' unread' : ''}" href="mesajlar.html?c=${encodeURIComponent(c.id)}" data-id="${esc(c.id)}">
-        <span class="avatar" data-uid="${esc(other.uid)}" data-name="${esc(other.name)}">${esc(initials(other.name))}</span>
-        <span class="t-body"><span class="t-top"><strong>${esc(other.name)}</strong><small>${esc(timeAgo(c.lastAt))}</small></span>
-        <span class="t-item">${esc(role)}: ${esc(c.listingTitle)}</span>
-        <span class="t-last">${esc(c.lastText || '')}</span></span></a></li>`;
-    }).join('')}</ul><div class="thread-view" id="thread-view"></div>`;
-    $$('.threads [data-uid]', box).forEach((el) => fillAvatar(el, el.dataset.uid, el.dataset.name));
-    $$('.thread', box).forEach((a) => {
-      a.onclick = (ev) => { ev.preventDefault(); history.replaceState(null, '', a.getAttribute('href')); params.set('c', a.dataset.id); render(); };
-    });
-    if (sel) {
-      const c = chats.find((x) => x.id === sel);
-      const other = c.ownerUid === currentUser.uid ? c.requesterName : c.ownerName;
-      const tv = $('#thread-view');
-      tv.innerHTML = `<div class="tv-head"><a class="btn btn-sm back" href="mesajlar.html">← Tüm mesajlar</a><span class="tv-who"><strong>${esc(other)}</strong><a class="small" href="ilan.html?id=${encodeURIComponent(c.listingId)}">${esc(c.listingTitle)}</a></span></div><div id="tv-chat"></div>`;
-      $('.back', tv).onclick = (ev) => { ev.preventDefault(); history.replaceState(null, '', 'mesajlar.html'); params.delete('c'); box.classList.remove('has-sel'); render(); };
-      chat(sel, $('#tv-chat'), `${other} ile yazışma`);
+    drawList();
+    if (first) {
+      first = false;
+      if (selected && chats.some((c) => c.id === selected)) open(selected);
+      else if (window.innerWidth > 900) { chats.sort((a, b) => tsMs(b.lastAt) - tsMs(a.lastAt)); open(chats[0].id); }
+      else selected = null;
     }
-  };
-  onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', currentUser.uid)), (s) => {
-    const before = chats.map((c) => c.id).sort().join();
-    chats = s.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
-    const changed = !box.dataset.ready || before !== chats.map((c) => c.id).sort().join();
-    box.dataset.ready = '1';
-    if (changed) render();
-    else $$('.thread', box).forEach((a) => { const c = chats.find((x) => x.id === a.dataset.id); if (c) { a.classList.toggle('unread', isUnread(c) && !a.classList.contains('on')); $('.t-last', a).textContent = c.lastText || ''; } });
   }, (e) => { box.innerHTML = `<div class="empty"><p>${esc(errText(e))}</p></div>`; });
 }
 
