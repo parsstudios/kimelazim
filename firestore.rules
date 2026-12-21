@@ -1,5 +1,7 @@
 rules_version = '2';
-// kimelazım.com güvenlik kuralları
+// kimelazım.com güvenlik kuralları (2026-12-21)
+// Yayınlama: firebase deploy --only firestore:rules  (ya da konsolda Firestore > Kurallar'a yapıştır)
+// Yasaklı ifade kalıpları src/moderation.json'dan tools/build.py ile aşağıya yazılır; elle değiştirme.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -10,17 +12,59 @@ service cloud.firestore {
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
+    // ---- Yasaklı ifade / dolandırıcılık engeli (IBAN, ücret, kargo parası, satış, yasak ürünler)
+    // BEGIN MODERATION (tools/build.py yazar)
+    function scamRe() { return '(?s).*(tr\\s*[0-9]{2}(\\s*[0-9]{4}){5,6}|(^|[^\\pL\\pN])[ıi]̇?ban([ıi]̇?|a|[ıi]̇?n|[ıi]̇?m[ıi]̇?z?)?([^\\pL\\pN]|$)|(^|[^\\pL\\pN])kargo\\s*(paras[ıi]̇?|[üu]cret[ıi]̇?)|(^|[^\\pL\\pN])kap[ıi]̇?da\\s*[öo]deme|(^|[^\\pL\\pN])(havale|eft|papara)([^\\pL\\pN]|$)|(^|[^\\pL\\pN])([üu]cretl[ıi]̇?|sat[ıi]̇?l[ıi]̇?k|f[ıi]̇?yat|kapora)|[0-9]\\s*(tl|₺)([^\\pL\\pN]|$)).*'; }
+    function bannedRe() { return '(?s).*((^|[^\\pL\\pN])(ruhsats[ıi]̇?z|tabanca|t[üu]fek|uyu[şs]turucu|ero[ıi]̇?n|re[çc]etel[ıi]̇?\\s*[ıi]̇?la[çc]|alkol|s[ıi]̇?gara|vape|elektron[ıi]̇?k\\s*s[ıi]̇?gara)|(^|[^\\pL\\pN])esrar([^\\pL\\pN]|$)).*'; }
+    // END MODERATION
+    function clean(t) { return !t.lower().matches(scamRe()) && !t.lower().matches(bannedRe()); }
+
+    // ---- Moderasyon durumu: alanı olmayan eski ilanlar yayında sayılır
+    function visible(d) { return !('modStatus' in d) || d.modStatus == 'active'; }
+    function listingDoc(id) { return get(/databases/$(database)/documents/listings/$(id)).data; }
+
+    // ---- 24 saatte en fazla 3 ilan: users/{uid}.lwStart / lwCount ilanla aynı yazımda güncellenir
+    function dailyOk(uid) {
+      let u0 = get(/databases/$(database)/documents/users/$(uid)).data;
+      let u1 = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+      return (u1.get('lwStart', null) == request.time && u1.get('lwCount', 0) == 1)
+        || (u0.get('lwStart', null) != null && u1.get('lwStart', null) == u0.lwStart
+            && u1.get('lwCount', 0) == u0.get('lwCount', 0) + 1 && u1.lwCount <= 3);
+    }
+
     // Profiller: yalnızca sahibi okur ve yazar
     match /users/{uid} {
+      function profileOk(d) {
+        return str(d.name, 1, 40) && str(d.surname, 1, 40) && str(d.city, 1, 40);
+      }
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // Üyelikte üç zorunlu onay: consentAcceptedAt + consentVersion
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'surname', 'city', 'consentAt', 'createdAt'])
-        && str(request.resource.data.name, 1, 40) && str(request.resource.data.surname, 1, 40)
-        && str(request.resource.data.city, 1, 40);
-      allow update: if signedIn() && request.auth.uid == uid && onlyChanges(['name', 'surname', 'city'])
-        && str(request.resource.data.name, 1, 40) && str(request.resource.data.surname, 1, 40)
-        && str(request.resource.data.city, 1, 40);
+        && request.resource.data.keys().hasOnly(['name', 'surname', 'city', 'consentAt', 'consentAcceptedAt', 'consentVersion', 'createdAt'])
+        && profileOk(request.resource.data)
+        && request.resource.data.consentAcceptedAt == request.time
+        && str(request.resource.data.consentVersion, 1, 20);
+      allow update: if signedIn() && request.auth.uid == uid && (
+        // profil bilgileri (ve güncellenen onay)
+        (onlyChanges(['name', 'surname', 'city', 'consentAcceptedAt', 'consentVersion'])
+          && profileOk(request.resource.data)
+          && (!('consentAcceptedAt' in request.resource.data.diff(resource.data).affectedKeys())
+              || (request.resource.data.consentAcceptedAt == request.time && str(request.resource.data.consentVersion, 1, 20))))
+        // ilan sayacı: yeni 24 saatlik pencere ya da mevcut pencerede +1 (en fazla 3)
+        || (onlyChanges(['lwStart', 'lwCount']) && (
+              (request.resource.data.lwStart == request.time && request.resource.data.lwCount == 1
+                && (!('lwStart' in resource.data) || resource.data.lwStart < request.time - duration.value(24, 'h')))
+           || ('lwStart' in resource.data && request.resource.data.lwStart == resource.data.lwStart
+                && request.resource.data.lwCount == resource.data.get('lwCount', 0) + 1 && request.resource.data.lwCount <= 3))));
       allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+
+      // Engellenen kişiler: users/{uid}/blocked/{digerUid}
+      match /blocked/{other} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && other != uid
+          && request.resource.data.keys().hasOnly(['createdAt', 'chatId'])
+          && request.resource.data.createdAt == request.time;
+      }
     }
 
     // Yöneticiler: yalnızca Firebase konsolundan eklenir
@@ -29,25 +73,33 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // İlanlar: herkes okur, doğrulanmış ve profili olan üyeler açar
+    // İlanlar: herkes yalnızca yayındaki (modStatus == 'active') ilanları görür; sahibi ve yönetici hepsini
     match /listings/{id} {
-      allow read: if true;
+      allow get: if visible(resource.data) || (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
+      allow list: if resource.data.modStatus == 'active' || (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
       allow create: if verified() && hasProfile()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'acik'
+        && request.resource.data.modStatus == 'active'
         && request.resource.data.chosenUid == null
         && request.resource.data.createdAt == request.time
-        && request.resource.data.keys().hasOnly(['title', 'category', 'condition', 'desc', 'city', 'district', 'delivery', 'priority', 'ownerUid', 'ownerName', 'cover', 'photoCount', 'status', 'chosenUid', 'createdAt'])
+        && request.resource.data.consentAcceptedAt == request.time
+        && str(request.resource.data.consentVersion, 1, 20)
+        && request.resource.data.keys().hasOnly(['title', 'category', 'condition', 'desc', 'city', 'district', 'delivery', 'priority', 'ownerUid', 'ownerName', 'cover', 'photoCount', 'status', 'chosenUid', 'modStatus', 'consentAcceptedAt', 'consentVersion', 'createdAt'])
         && str(request.resource.data.title, 3, 80) && str(request.resource.data.desc, 10, 2000)
+        && clean(request.resource.data.title) && clean(request.resource.data.desc)
         && str(request.resource.data.category, 1, 40) && str(request.resource.data.condition, 1, 40)
         && str(request.resource.data.city, 1, 40) && str(request.resource.data.district, 1, 40)
         && str(request.resource.data.priority, 1, 40) && str(request.resource.data.ownerName, 1, 60)
         && request.resource.data.delivery is list && request.resource.data.delivery.size() <= 2
         && request.resource.data.cover is string && request.resource.data.cover.size() <= 120000
-        && request.resource.data.photoCount is int && request.resource.data.photoCount >= 0 && request.resource.data.photoCount <= 4;
+        && request.resource.data.photoCount is int && request.resource.data.photoCount >= 0 && request.resource.data.photoCount <= 4
+        && dailyOk(request.auth.uid);
       allow update: if (signedIn() && resource.data.ownerUid == request.auth.uid
           && onlyChanges(['status', 'chosenUid'])
           && request.resource.data.status in ['acik', 'verildi', 'teslim'])
+        // Eski ilanlara moderasyon alanını 'active' olarak ekleme (yalnızca alan yokken)
+        || (onlyChanges(['modStatus']) && !('modStatus' in resource.data) && request.resource.data.modStatus == 'active')
         // Görüntülenme: herkes sayacı yalnızca 1 artırabilir
         || (onlyChanges(['views']) && request.resource.data.views == resource.data.get('views', 0) + 1)
         // Favori sayacı: yalnızca favs belgesi aynı anda eklenir/silinirse 1 artar/azalır
@@ -61,17 +113,31 @@ service cloud.firestore {
       allow delete: if (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
 
       match /photos/{n} {
-        allow read: if true;
+        allow read: if visible(listingDoc(id)) || (signedIn() && listingDoc(id).ownerUid == request.auth.uid) || isAdmin();
         allow create: if verified()
-          && get(/databases/$(database)/documents/listings/$(id)).data.ownerUid == request.auth.uid
+          && listingDoc(id).ownerUid == request.auth.uid
           && request.resource.data.ownerUid == request.auth.uid
           && n in ['0', '1', '2', '3']
           && request.resource.data.data is string && request.resource.data.data.size() <= 950000;
         allow delete: if (signedIn() && resource.data.ownerUid == request.auth.uid) || isAdmin();
       }
+
+      // Şikâyetler: belge kimliği şikâyet edenin uid'i, böylece herkes bir ilanı bir kez bildirebilir.
+      // 3 farklı doğrulanmış üye bildirince Cloud Function ilanı 'hidden_by_reports' yapar.
+      match /reports/{reporterUid} {
+        allow create: if verified() && reporterUid == request.auth.uid
+          && request.resource.data.reporterUid == request.auth.uid
+          && request.resource.data.listingId == id
+          && request.resource.data.keys().hasOnly(['listingId', 'listingTitle', 'ownerUid', 'reason', 'note', 'reporterUid', 'createdAt'])
+          && str(request.resource.data.reason, 1, 80)
+          && request.resource.data.note is string && request.resource.data.note.size() <= 1000
+          && request.resource.data.createdAt == request.time
+          && listingDoc(id).ownerUid != request.auth.uid;
+        allow read: if isAdmin();
+      }
     }
 
-    // Talepler: kimliği "ilanId_istekliUid"
+    // Talepler: kimliği "ilanId_istekliUid". Aynı anda en fazla 3 açık talep: istemci + Cloud Function (enforceOpenRequestLimit)
     match /requests/{rid} {
       allow read: if signedIn() && (resource.data.requesterUid == request.auth.uid || resource.data.ownerUid == request.auth.uid || isAdmin());
       allow create: if verified() && hasProfile()
@@ -82,8 +148,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['listingId', 'listingTitle', 'ownerUid', 'requesterUid', 'requesterName', 'requesterCity', 'note', 'status', 'createdAt'])
         && str(request.resource.data.note, 20, 1000)
         && str(request.resource.data.requesterName, 1, 60)
-        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.status == 'acik'
-        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid == request.resource.data.ownerUid
+        && listingDoc(request.resource.data.listingId).status == 'acik'
+        && visible(listingDoc(request.resource.data.listingId))
+        && listingDoc(request.resource.data.listingId).ownerUid == request.resource.data.ownerUid
         && request.resource.data.ownerUid != request.auth.uid;
       allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
         && onlyChanges(['status'])
@@ -100,13 +167,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'listingId', 'listingTitle', 'createdAt'])
         && str(request.resource.data.listingTitle, 1, 80)
         && request.resource.data.createdAt == request.time
-        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid != request.auth.uid
+        && listingDoc(request.resource.data.listingId).ownerUid != request.auth.uid
         && getAfter(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.get('favCount', 0)
-           == get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.get('favCount', 0) + 1;
+           == listingDoc(request.resource.data.listingId).get('favCount', 0) + 1;
       allow delete: if signedIn() && resource.data.uid == request.auth.uid
         && (!exists(/databases/$(database)/documents/listings/$(resource.data.listingId))
             || getAfter(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.get('favCount', 0)
-               == get(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.get('favCount', 0) - 1);
+               == listingDoc(resource.data.listingId).get('favCount', 0) - 1);
     }
 
     // Herkese açık profil: görünen ad + küçük yuvarlak resim (sahibi yazar, herkes okur)
@@ -123,34 +190,46 @@ service cloud.firestore {
 
     // Mesajlaşma: yalnızca ilan sahibi ve seçilen kişi
     match /chats/{cid} {
+      function chatDoc() { return get(/databases/$(database)/documents/chats/$(cid)).data; }
+      function notBlocked(c) {
+        return !exists(/databases/$(database)/documents/users/$(c.ownerUid)/blocked/$(c.requesterUid))
+          && !exists(/databases/$(database)/documents/users/$(c.requesterUid)/blocked/$(c.ownerUid));
+      }
       allow read: if signedIn() && (request.auth.uid in resource.data.members || isAdmin());
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.members == [request.auth.uid, request.resource.data.requesterUid]
         && cid == request.resource.data.listingId + '_' + request.resource.data.requesterUid
-        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.ownerUid == request.auth.uid;
+        && listingDoc(request.resource.data.listingId).ownerUid == request.auth.uid;
       // Üyeler yalnızca son mesaj özetini ve kendi okundu zamanını günceller
       allow update: if signedIn() && request.auth.uid in resource.data.members
         && onlyChanges(['lastAt', 'lastText', 'lastBy', 'readAt'])
         && request.resource.data.get('readAt', {}).diff(resource.data.get('readAt', {})).affectedKeys().hasOnly([request.auth.uid])
         && (!('lastBy' in request.resource.data) || request.resource.data.lastBy == resource.data.get('lastBy', null) || request.resource.data.lastBy == request.auth.uid)
-        && (!('lastText' in request.resource.data) || str(request.resource.data.lastText, 0, 200));
+        && (!('lastText' in request.resource.data) || (str(request.resource.data.lastText, 0, 200)
+              && (request.resource.data.lastText == resource.data.get('lastText', '') || clean(request.resource.data.lastText))));
 
       match /messages/{mid} {
-        allow read: if signedIn() && (request.auth.uid in get(/databases/$(database)/documents/chats/$(cid)).data.members || isAdmin());
+        allow read: if signedIn() && (request.auth.uid in chatDoc().members || isAdmin());
         allow create: if signedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(cid)).data.members
+          && request.auth.uid in chatDoc().members
+          && notBlocked(chatDoc())
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
-          && str(request.resource.data.text, 1, 2000);
+          && str(request.resource.data.text, 1, 2000)
+          && clean(request.resource.data.text);
       }
     }
 
-    // Şikâyetler ve iletişim: yalnızca yazılır, konsoldan okunur
+    // Yazışma şikâyetleri: kimliği "chat_{chatId}_{uid}" (aynı yazışma bir kez). İletişim mesajları: yalnızca yazılır.
     match /reports/{id} {
       allow create: if signedIn() && request.resource.data.reporterUid == request.auth.uid
-        && str(request.resource.data.reason, 1, 80) && request.resource.data.note is string && request.resource.data.note.size() <= 1000;
+        && id == 'chat_' + request.resource.data.chatId + '_' + request.auth.uid
+        && request.auth.uid in get(/databases/$(database)/documents/chats/$(request.resource.data.chatId)).data.members
+        && request.resource.data.keys().hasOnly(['kind', 'chatId', 'listingId', 'listingTitle', 'reportedUid', 'reason', 'note', 'reporterUid', 'createdAt'])
+        && str(request.resource.data.reason, 1, 80) && request.resource.data.note is string && request.resource.data.note.size() <= 1000
+        && request.resource.data.createdAt == request.time;
       allow read: if isAdmin();
     }
     match /contact/{id} {
@@ -158,6 +237,11 @@ service cloud.firestore {
         && str(request.resource.data.message, 1, 3000) && str(request.resource.data.topic, 1, 20)
         && request.resource.data.createdAt == request.time;
       allow read: if isAdmin();
+    }
+
+    // 5651 m. 5/3 trafik kayıtları: yalnızca Cloud Functions (Admin SDK) yazar; istemciye tamamen kapalı
+    match /audit_logs/{docId} {
+      allow read, write, update, delete: if false;
     }
   }
 }
